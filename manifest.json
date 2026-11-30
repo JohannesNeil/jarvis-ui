@@ -1,0 +1,25 @@
+{
+  "name": "J.A.R.V.I.S. Engineering Workspace",
+  "short_name": "J.A.R.V.I.S.",
+  "description": "Personal AI engineering assistant, study vault, schedule, and task workspace.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "theme_color": "#111215",
+  "background_color": "#111215",
+  "icons": [
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='40' fill='%23111215'/%3E%3Crect x='10' y='10' width='172' height='172' rx='32' fill='none' stroke='%233b82f6' stroke-width='6'/%3E%3Cpolygon points='96,34 146,154 96,126 46,154' fill='none' stroke='%233b82f6' stroke-width='10' stroke-linejoin='round'/%3E%3Ccircle cx='144' cy='48' r='10' fill='%23f59e0b'/%3E%3C/svg%3E",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='108' fill='%23111215'/%3E%3Crect x='24' y='24' width='464' height='464' rx='88' fill='none' stroke='%233b82f6' stroke-width='14'/%3E%3Cpolygon points='256,88 390,410 256,336 122,410' fill='none' stroke='%233b82f6' stroke-width='24' stroke-linejoin='round'/%3E%3Ccircle cx='384' cy='128' r='26' fill='%23f59e0b'/%3E%3C/svg%3E",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

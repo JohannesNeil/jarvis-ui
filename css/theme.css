@@ -1008,3 +1008,283 @@ code[class*="language-"] {
   color: var(--text-secondary);
   font-style: italic;
 }
+
+/* -----------------------------------------------------------------------------
+   BATCH 7 — Offline PWA Status Pill, Interactive Calendar, Task Details & Date Chips
+   ----------------------------------------------------------------------------- */
+.network-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 500;
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-surface);
+  color: var(--text-secondary);
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.network-status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--emerald);
+}
+
+.network-status-pill.offline {
+  border-color: var(--amber-border);
+  background: var(--amber-soft);
+  color: var(--amber-primary);
+}
+
+.network-status-pill.offline .network-status-dot {
+  background: var(--amber-primary);
+}
+
+.todo-header-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.todo-view-toggle {
+  display: inline-flex;
+  border: 1px solid var(--border-hairline);
+  border-radius: 8px;
+  background: var(--bg-surface);
+  overflow: hidden;
+}
+
+.todo-view-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 0.72rem;
+  font-weight: 500;
+  padding: 3px 9px;
+  cursor: pointer;
+}
+
+.todo-view-btn.active {
+  background: var(--blue-soft);
+  color: var(--blue-primary);
+}
+
+.todo-summary-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.todo-date-preview {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 9px;
+  border-radius: 8px;
+  background: var(--blue-soft);
+  border: 1px solid var(--blue-border);
+  color: var(--blue-primary);
+  font-size: 0.74rem;
+  font-weight: 500;
+}
+
+.todo-date-dismiss {
+  border: none;
+  background: transparent;
+  color: var(--blue-primary);
+  font-size: 0.95rem;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0 2px;
+}
+
+.task-card-clickable {
+  cursor: pointer;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+
+.task-card-clickable:hover {
+  border-color: var(--border-strong);
+  background: var(--bg-surface-hover);
+}
+
+.task-meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding-left: 23px;
+}
+
+.task-meta-chip {
+  font-size: 0.68rem;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--bg-app);
+  border: 1px solid var(--border-hairline);
+  color: var(--text-secondary);
+}
+
+.task-meta-chip.overdue {
+  background: var(--danger-soft);
+  border-color: rgba(239, 68, 68, 0.35);
+  color: var(--danger);
+}
+
+.task-meta-chip.tag {
+  background: var(--blue-soft);
+  border-color: var(--blue-border);
+  color: var(--blue-primary);
+}
+
+.todo-calendar-view {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.cal-header-right {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.cal-month-label {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.cal-weekdays {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  text-align: center;
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 4px;
+}
+
+.cal-day {
+  position: relative;
+  height: 34px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 0.76rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.12s ease, border-color 0.12s ease;
+}
+
+.cal-day.empty {
+  background: transparent;
+  cursor: default;
+}
+
+.cal-day:not(.empty):hover {
+  background: var(--bg-surface-hover);
+  border-color: var(--border-hairline);
+}
+
+.cal-day.today {
+  border-color: var(--blue-border);
+  color: var(--blue-primary);
+  font-weight: 600;
+}
+
+.cal-day.selected {
+  background: var(--blue-soft);
+  border-color: var(--blue-primary);
+}
+
+.cal-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--blue-primary);
+  margin-top: 1px;
+}
+
+.cal-dot.overdue {
+  background: var(--danger);
+}
+
+.cal-dot.high {
+  background: var(--amber-primary);
+}
+
+.cal-dot.done {
+  background: var(--emerald);
+}
+
+.cal-agenda-header {
+  padding-top: 6px;
+  border-top: 1px solid var(--border-hairline);
+}
+
+.task-detail-card {
+  max-width: 440px;
+  max-height: 88dvh;
+  overflow-y: auto;
+}
+
+.task-detail-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.task-detail-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.task-field-label {
+  display: block;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  margin-bottom: 3px;
+}
+
+.task-subtasks-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 140px;
+  overflow-y: auto;
+}
+
+.task-subtask-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: var(--bg-app);
+  border: 1px solid var(--border-hairline);
+}

@@ -16,7 +16,7 @@ import {
   uploadMediaAsset,
   fetchMediaAsset
 } from "./sync.js";
-import { renderSchedule, renderTodos, renderNotes } from "./workspace.js";
+import { renderSchedule, renderTodos, renderNotes, renderCalendar } from "./workspace.js";
 
 let unauthorizedHandler = null;
 
@@ -1119,6 +1119,7 @@ export async function sendMessage(overrideText = null) {
       renderSchedule();
       renderTodos();
       renderNotes();
+      renderCalendar();
     }
   } catch (err) {
     if (err.message === "UNAUTHORIZED") {
@@ -1179,6 +1180,7 @@ export async function executeConfirmedTool() {
       renderSchedule();
       renderTodos();
       renderNotes();
+      renderCalendar();
     }
     if (conv) {
       conv.messages.push({

@@ -1,4 +1,4 @@
-import { state, getAuthHeaders, persistLocal } from "./state.js";
+import { state, STORAGE_KEYS, getAuthHeaders, persistLocal } from "./state.js";
 import { $ } from "./ui.js";
 import { vaultUpsert } from "./vault-api.js";
 
@@ -21,6 +21,95 @@ export function setSyncStatus(status) {
   const dot = $("sync-dot");
   if (!dot) return;
   dot.className = "sync-dot" + (status === "syncing" ? " syncing" : status === "offline" ? " offline" : "");
+}
+
+/* ================= OFFLINE MUTATION QUEUE & NETWORK STATUS ================= */
+function readOfflineQueue() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.offlineQueue);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeOfflineQueue(queue) {
+  try {
+    localStorage.setItem(STORAGE_KEYS.offlineQueue, JSON.stringify(queue));
+  } catch {}
+}
+
+export function enqueueOfflineMutation(type = "workspace") {
+  const queue = readOfflineQueue();
+  queue.push({ id: Date.now().toString(36), type, ts: Date.now() });
+  // Keep at most 20 coalesced entries
+  writeOfflineQueue(queue.slice(-20));
+  updateNetworkStatusUI();
+}
+
+export function getOfflineQueueCount() {
+  return readOfflineQueue().length;
+}
+
+export function updateNetworkStatusUI() {
+  const pill = $("network-status-pill");
+  const textEl = $("network-status-text");
+  if (!pill || !textEl) return;
+  const isOnline = typeof navigator === "undefined" ? true : navigator.onLine;
+  const queued = getOfflineQueueCount();
+  pill.classList.toggle("online", isOnline);
+  pill.classList.toggle("offline", !isOnline);
+  if (!isOnline) {
+    textEl.textContent = queued ? `Offline (${queued})` : "Offline";
+    pill.title = "Working offline — changes queued locally";
+    setSyncStatus("offline");
+  } else if (queued > 0) {
+    textEl.textContent = `Syncing (${queued})`;
+    pill.title = "Reconnected — syncing queued changes";
+  } else {
+    textEl.textContent = "Online";
+    pill.title = "Connected to cloud workspace";
+  }
+}
+
+export async function flushOfflineQueue() {
+  if (typeof navigator !== "undefined" && !navigator.onLine) {
+    updateNetworkStatusUI();
+    return false;
+  }
+  const queue = readOfflineQueue();
+  if (!queue.length) {
+    updateNetworkStatusUI();
+    return true;
+  }
+  await pushCloudWorkspace();
+  return getOfflineQueueCount() === 0;
+}
+
+function initPwaAndNetworkSync() {
+  updateNetworkStatusUI();
+
+  window.addEventListener("online", () => {
+    updateNetworkStatusUI();
+    flushOfflineQueue();
+  });
+
+  window.addEventListener("offline", () => {
+    updateNetworkStatusUI();
+  });
+
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", () => {
+      navigator.serviceWorker.register("./sw.js").catch(() => {});
+    });
+  }
+}
+
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", initPwaAndNetworkSync);
+} else {
+  initPwaAndNetworkSync();
 }
 
 export async function pullCloudWorkspace() {
@@ -66,6 +155,10 @@ export async function pullCloudWorkspace() {
 export function scheduleCloudSync() {
   saveLocalSnapshot();
   if (!state.sessionToken || !state.vaultKeyB64 || state.sessionExpiresAt <= Date.now()) return;
+  if (typeof navigator !== "undefined" && !navigator.onLine) {
+    enqueueOfflineMutation("workspace");
+    return;
+  }
   clearTimeout(syncTimer);
   syncTimer = setTimeout(pushCloudWorkspace, 800);
 }
@@ -125,6 +218,11 @@ export async function fetchMediaAsset(mediaId) {
 
 export async function pushCloudWorkspace() {
   if (!state.sessionToken || !state.vaultKeyB64 || state.sessionExpiresAt <= Date.now()) return;
+  if (typeof navigator !== "undefined" && !navigator.onLine) {
+    enqueueOfflineMutation("workspace");
+    setSyncStatus("offline");
+    return;
+  }
   const base = state.apiUrl.replace(/\/+$/, "");
   setSyncStatus("syncing");
   try {
@@ -192,8 +290,16 @@ export async function pushCloudWorkspace() {
       callbacks.onUnauthorized("Session expired. Please sign in again.");
       return;
     }
-    setSyncStatus(res.ok ? "online" : "offline");
+    if (res.ok) {
+      writeOfflineQueue([]);
+      setSyncStatus("online");
+      updateNetworkStatusUI();
+    } else {
+      enqueueOfflineMutation("workspace");
+      setSyncStatus("offline");
+    }
   } catch {
+    enqueueOfflineMutation("workspace");
     setSyncStatus("offline");
   }
 }

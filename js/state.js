@@ -14,7 +14,8 @@ export const STORAGE_KEYS = {
   todos: "jarvis_todos_v3",
   notes: "jarvis_notes_v3",
   skills: "jarvis_skills_v3",
-  vault: "jarvis_vault_v3"
+  vault: "jarvis_vault_v3",
+  offlineQueue: "jarvis_offline_queue_v1"
 };
 
 // Purge any legacy plaintext passcode stored in localStorage

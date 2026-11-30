@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#111215" />
   <title>J.A.R.V.I.S.</title>
+  <link rel="manifest" href="./manifest.json" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
@@ -149,6 +150,65 @@
       <div class="select-sheet-actions" style="justify-content: flex-end;">
         <button id="confirm-tool-cancel-btn" class="sheet-btn" type="button">Cancel</button>
         <button id="confirm-tool-approve-btn" class="sheet-btn danger" type="button">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- TASK DETAIL MODAL -->
+  <div id="task-detail-modal" class="modal-backdrop centered hidden" role="dialog" aria-modal="true" aria-label="Task Details">
+    <div class="dialog-card task-detail-card">
+      <div class="task-detail-head">
+        <h2>Task Details</h2>
+        <button id="task-detail-close-btn" class="subtle-icon-btn" type="button" title="Close">&times;</button>
+      </div>
+      <div class="task-detail-body">
+        <label class="task-field-label" for="task-detail-title">Title</label>
+        <input id="task-detail-title" class="hub-input" type="text" placeholder="Task title" />
+
+        <div class="hub-row">
+          <div style="flex: 1;">
+            <label class="task-field-label" for="task-detail-date">Due Date</label>
+            <input id="task-detail-date" class="hub-input" type="date" />
+          </div>
+          <div style="flex: 1;">
+            <label class="task-field-label" for="task-detail-time">Due Time</label>
+            <input id="task-detail-time" class="hub-input" type="time" />
+          </div>
+        </div>
+
+        <div class="hub-row">
+          <div style="flex: 1;">
+            <label class="task-field-label" for="task-detail-priority">Priority</label>
+            <select id="task-detail-priority" class="hub-select">
+              <option value="low">Low</option>
+              <option value="medium">Normal</option>
+              <option value="high">High</option>
+            </select>
+          </div>
+          <div style="flex: 1.4;">
+            <label class="task-field-label" for="task-detail-tags">Tags (comma-separated)</label>
+            <input id="task-detail-tags" class="hub-input" type="text" placeholder="e.g. Lab, Exam" />
+          </div>
+        </div>
+
+        <label class="task-field-label" for="task-detail-notes">Notes</label>
+        <textarea id="task-detail-notes" class="hub-textarea" placeholder="Add details, links, or reminders..."></textarea>
+
+        <div class="task-subtasks-section">
+          <div class="task-field-label">Subtasks</div>
+          <div id="task-detail-subtasks" class="task-subtasks-list"></div>
+          <div class="hub-row" style="margin-top: 6px;">
+            <input id="task-subtask-input" class="hub-input" type="text" placeholder="Add a subtask..." />
+            <button id="task-subtask-add-btn" class="mini-btn" type="button">Add</button>
+          </div>
+        </div>
+      </div>
+      <div class="select-sheet-actions" style="justify-content: space-between; margin-top: 4px;">
+        <button id="task-detail-delete-btn" class="sheet-btn danger" type="button">Delete</button>
+        <div class="select-sheet-actions">
+          <button id="task-detail-cancel-btn" class="sheet-btn" type="button">Cancel</button>
+          <button id="task-detail-save-btn" class="sheet-btn primary" type="button">Save</button>
+        </div>
       </div>
     </div>
   </div>
@@ -344,6 +404,10 @@
         </div>
 
         <div class="header-right">
+          <span id="network-status-pill" class="network-status-pill online" title="Connected to cloud workspace">
+            <span class="network-status-dot"></span>
+            <span id="network-status-text">Online</span>
+          </span>
           <button id="sync-now-btn" class="subtle-icon-btn" type="button" title="Cloud Sync Status">
             <span id="sync-dot" class="sync-dot"></span>
           </button>
@@ -478,22 +542,51 @@
       <div id="panel-todo" class="hub-panel hidden">
         <div class="section-bar">
           <span class="section-title">Action Items</span>
-          <span id="todo-progress-label" class="nav-count">0/0</span>
+          <div class="todo-header-controls">
+            <div class="todo-view-toggle" role="group" aria-label="Tasks view">
+              <button id="todo-view-list-btn" class="todo-view-btn active" type="button">List</button>
+              <button id="todo-view-cal-btn" class="todo-view-btn" type="button">Calendar</button>
+            </div>
+            <span id="todo-progress-label" class="nav-count">0/0</span>
+          </div>
         </div>
+        <div id="todo-summary-badges" class="todo-summary-badges hidden"></div>
         <div class="progress-track">
           <div id="todo-progress-fill" class="progress-fill" style="width: 0%;"></div>
         </div>
         <form id="todo-form" class="hub-form">
           <div class="hub-row">
-            <input id="todo-text" class="hub-input" type="text" placeholder="New task..." required />
+            <input id="todo-text" class="hub-input" type="text" placeholder="New task (e.g. Lab report tomorrow 5pm)..." required />
             <select id="todo-priority" class="hub-select" style="max-width: 96px;">
               <option value="medium">Normal</option>
               <option value="high">High</option>
               <option value="low">Low</option>
             </select>
           </div>
+          <div id="todo-date-preview" class="todo-date-preview hidden">
+            <span id="todo-date-preview-text"></span>
+            <button id="todo-date-dismiss" class="todo-date-dismiss" type="button" title="Dismiss parsed date">&times;</button>
+          </div>
           <button class="hub-submit-btn" type="submit">Add Task</button>
         </form>
+        <div id="todo-calendar-view" class="todo-calendar-view hidden">
+          <div class="cal-header">
+            <button id="cal-prev-btn" class="mini-btn" type="button" title="Previous month">&lsaquo;</button>
+            <span id="cal-month-label" class="cal-month-label"></span>
+            <div class="cal-header-right">
+              <button id="cal-today-btn" class="mini-btn" type="button">Today</button>
+              <button id="cal-next-btn" class="mini-btn" type="button" title="Next month">&rsaquo;</button>
+            </div>
+          </div>
+          <div class="cal-weekdays">
+            <span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span>
+          </div>
+          <div id="cal-grid" class="cal-grid"></div>
+          <div class="cal-agenda-header">
+            <span id="cal-agenda-title" class="section-title">Agenda</span>
+          </div>
+          <div id="cal-agenda-list" class="hub-list"></div>
+        </div>
         <div id="todo-list" class="hub-list"></div>
       </div>
 
