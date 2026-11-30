@@ -310,6 +310,65 @@ function buildAiMessageElement(msg) {
     row.appendChild(citationsEl);
   }
 
+  if (Array.isArray(msg.pythonExecutions) && msg.pythonExecutions.length) {
+    msg.pythonExecutions.forEach((exec) => {
+      const pyCard = document.createElement("div");
+      pyCard.className = "python-exec-card";
+
+      const pyHead = document.createElement("div");
+      pyHead.className = "python-exec-head";
+      const statusCls = exec.ok ? "ok" : "err";
+      const statusTxt = exec.ok ? "Executed" : "Error";
+      const runtimeTxt = exec.runtimeMs ? `${exec.runtimeMs}ms` : "";
+      pyHead.innerHTML =
+        `<div class="python-exec-title-group">` +
+          `<span class="python-exec-badge">Python Sandbox</span>` +
+          `<span class="python-exec-status ${statusCls}">${statusTxt}</span>` +
+          (runtimeTxt ? `<span class="python-exec-runtime">${escapeHtml(runtimeTxt)}</span>` : "") +
+        `</div>` +
+        `<button class="mini-btn python-copy-btn" type="button">Copy</button>`;
+
+      pyHead.querySelector(".python-copy-btn").addEventListener("click", (e) => {
+        copyToClipboard(exec.code || "", e.target, "Copy");
+      });
+      pyCard.appendChild(pyHead);
+
+      if (exec.description) {
+        const descEl = document.createElement("div");
+        descEl.className = "python-exec-desc";
+        descEl.textContent = exec.description;
+        pyCard.appendChild(descEl);
+      }
+
+      const details = document.createElement("details");
+      details.className = "python-code-details";
+      details.innerHTML =
+        `<summary class="python-code-summary">View Python source</summary>` +
+        `<pre class="python-code-pre"><code>${escapeHtml(exec.code || "")}</code></pre>`;
+      pyCard.appendChild(details);
+
+      if (exec.stdout || exec.stderr || exec.error) {
+        const consoleEl = document.createElement("div");
+        consoleEl.className = "python-console";
+        if (exec.stdout) {
+          const outPre = document.createElement("pre");
+          outPre.className = "python-console-stdout";
+          outPre.textContent = exec.stdout;
+          consoleEl.appendChild(outPre);
+        }
+        if (exec.stderr || exec.error) {
+          const errPre = document.createElement("pre");
+          errPre.className = "python-console-stderr";
+          errPre.textContent = [exec.error, exec.stderr].filter(Boolean).join("\n");
+          consoleEl.appendChild(errPre);
+        }
+        pyCard.appendChild(consoleEl);
+      }
+
+      row.appendChild(pyCard);
+    });
+  }
+
   if (msg.generatedImage) {
     const media = document.createElement("div");
     media.className = "media-card media-inspectable";
@@ -1100,6 +1159,9 @@ export async function sendMessage(overrideText = null) {
     }
     if (data.meta?.generatedSvgMediaId) {
       pendingMsg.generatedSvgMediaId = data.meta.generatedSvgMediaId;
+    }
+    if (Array.isArray(data.meta?.pythonExecutions) && data.meta.pythonExecutions.length) {
+      pendingMsg.pythonExecutions = data.meta.pythonExecutions;
     }
 
     if (data.chatTitle && typeof data.chatTitle === "string") {

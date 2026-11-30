@@ -1288,3 +1288,127 @@ code[class*="language-"] {
   background: var(--bg-app);
   border: 1px solid var(--border-hairline);
 }
+
+/* -----------------------------------------------------------------------------
+   BATCH 8 — Sandboxed Python Execution Card (Light & Dark)
+   ----------------------------------------------------------------------------- */
+.python-exec-card {
+  margin: 10px 0 4px;
+  border-radius: 12px;
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-card);
+  overflow: hidden;
+}
+
+.python-exec-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  background: var(--bg-sidebar);
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.python-exec-title-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.python-exec-badge {
+  font-family: var(--font-mono, monospace);
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: var(--blue-soft);
+  border: 1px solid var(--blue-border);
+  color: var(--blue-primary);
+}
+
+.python-exec-status {
+  font-size: 0.7rem;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 999px;
+}
+
+.python-exec-status.ok {
+  background: var(--emerald-soft);
+  color: var(--emerald);
+}
+
+.python-exec-status.err {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.python-exec-runtime {
+  font-family: var(--font-mono, monospace);
+  font-size: 0.68rem;
+  color: var(--text-muted);
+}
+
+.python-exec-desc {
+  padding: 6px 12px 2px;
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+}
+
+.python-code-details {
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.python-code-summary {
+  padding: 7px 12px;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+  cursor: pointer;
+  user-select: none;
+}
+
+.python-code-summary:hover {
+  color: var(--text-primary);
+  background: var(--bg-surface-hover);
+}
+
+.python-code-pre {
+  margin: 0;
+  padding: 10px 12px;
+  background: var(--code-bg);
+  color: var(--text-primary);
+  font-family: var(--font-mono, monospace);
+  font-size: 0.76rem;
+  line-height: 1.45;
+  overflow-x: auto;
+}
+
+.python-console {
+  padding: 10px 12px;
+  background: var(--code-bg);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.python-console-stdout,
+.python-console-stderr {
+  margin: 0;
+  font-family: var(--font-mono, monospace);
+  font-size: 0.76rem;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.python-console-stdout {
+  color: var(--text-primary);
+}
+
+.python-console-stderr {
+  color: var(--danger);
+}
