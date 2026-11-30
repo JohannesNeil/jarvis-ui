@@ -39,8 +39,8 @@
       <polyline points="17 8 12 3 7 8"></polyline>
       <line x1="12" y1="3" x2="12" y2="15"></line>
     </svg>
-    <p>Drop file to attach</p>
-    <span>Codebases, schematics, PPTX, PDF books, audio &amp; video</span>
+    <p>Drop files to attach</p>
+    <span>Images, PDFs, code, markdown, JSON/CSV, PPTX, audio &amp; video</span>
   </div>
 
   <!-- GEMINI-STYLE ISOLATED TEXT SELECTION SHEET -->
@@ -397,11 +397,10 @@
       <div class="input-dock">
         <div class="composer-pill">
           <div id="attachment-preview" class="hidden">
-            <div class="preview-info">
-              <img id="preview-thumb" class="preview-thumb hidden" alt="Attachment preview" />
-              <span id="preview-name" class="preview-name"></span>
-            </div>
-            <button id="remove-attach-btn" class="remove-attach-btn" type="button" title="Remove attachment">&times;</button>
+            <div id="attachment-chips" class="attachment-chips"></div>
+            <img id="preview-thumb" class="preview-thumb hidden" alt="Attachment preview" />
+            <span id="preview-name" class="preview-name hidden"></span>
+            <button id="remove-attach-btn" class="remove-attach-btn hidden" type="button" title="Remove attachment">&times;</button>
           </div>
 
           <div class="composer-main-row">
@@ -409,6 +408,7 @@
               id="file-input"
               type="file"
               class="hidden"
+              multiple
               accept="image/*,.pdf,.pptx,.txt,.md,.py,.js,.ts,.tsx,.jsx,.java,.cs,.c,.cpp,.h,.hpp,.ino,.v,.sv,.vhd,.asm,.m,.rs,.go,.html,.css,.json,.xml,.yaml,.yml,.sql,.csv,.log,audio/*,video/*"
             />
             <button id="attach-btn" class="attach-circle-btn" type="button" title="Attach file or image">

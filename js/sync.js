@@ -70,6 +70,59 @@ export function scheduleCloudSync() {
   syncTimer = setTimeout(pushCloudWorkspace, 800);
 }
 
+const mediaFetchCache = new Map();
+
+export async function uploadMediaAsset(asset) {
+  if (!state.sessionToken || !state.vaultKeyB64 || state.sessionExpiresAt <= Date.now()) {
+    return null;
+  }
+  const base = state.apiUrl.replace(/\/+$/, "");
+  if (!base) return null;
+  try {
+    const res = await fetch(`${base}/media`, {
+      method: "POST",
+      headers: getAuthHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify(asset)
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (data?.ok && data?.id) {
+      mediaFetchCache.set(data.id, { ...asset, id: data.id });
+      return data;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchMediaAsset(mediaId) {
+  if (!mediaId) return null;
+  if (mediaFetchCache.has(mediaId)) {
+    return mediaFetchCache.get(mediaId);
+  }
+  if (!state.sessionToken || !state.vaultKeyB64 || state.sessionExpiresAt <= Date.now()) {
+    return null;
+  }
+  const base = state.apiUrl.replace(/\/+$/, "");
+  if (!base) return null;
+  try {
+    const res = await fetch(`${base}/media?id=${encodeURIComponent(mediaId)}`, {
+      method: "GET",
+      headers: getAuthHeaders()
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (data?.ok) {
+      mediaFetchCache.set(mediaId, data);
+      return data;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 export async function pushCloudWorkspace() {
   if (!state.sessionToken || !state.vaultKeyB64 || state.sessionExpiresAt <= Date.now()) return;
   const base = state.apiUrl.replace(/\/+$/, "");
@@ -83,12 +136,36 @@ export async function pushCloudWorkspace() {
       messages: (c.messages || [])
         .filter((m) => !m.pending)
         .slice(-30)
-        .map((m) => ({
-          id: m.id,
-          role: m.role,
-          text: m.text || "",
-          attachment: m.attachment ? { name: m.attachment.name, type: m.attachment.type } : null
-        }))
+        .map((m) => {
+          const compactAttachments = Array.isArray(m.attachments)
+            ? m.attachments.map((a) => ({
+                mediaId: a.mediaId || null,
+                name: a.name || "attachment",
+                mimeType: a.mimeType || "",
+                type: a.type || "file",
+                size: Number(a.size || 0)
+              }))
+            : m.attachment
+            ? [
+                {
+                  mediaId: m.attachment.mediaId || null,
+                  name: m.attachment.name || "attachment",
+                  mimeType: m.attachment.mimeType || "",
+                  type: m.attachment.type || "file",
+                  size: Number(m.attachment.size || 0)
+                }
+              ]
+            : [];
+
+          return {
+            id: m.id,
+            role: m.role,
+            text: m.text || "",
+            ...(compactAttachments.length ? { attachments: compactAttachments } : {}),
+            ...(m.generatedImageMediaId ? { generatedImageMediaId: m.generatedImageMediaId } : {}),
+            ...(m.generatedSvgMediaId ? { generatedSvgMediaId: m.generatedSvgMediaId } : {})
+          };
+        })
     }));
 
     // Workspace payload — vault content is stored separately via /vault API

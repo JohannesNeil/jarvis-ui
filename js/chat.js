@@ -1,4 +1,4 @@
-import { ASSISTANT_NAME, state, getAuthHeaders, uid } from "./state.js";
+import { ASSISTANT_NAME, MAX_FILE_CHARS, state, getAuthHeaders, uid } from "./state.js";
 import { escapeHtml, renderMarkdown, typesetMath } from "./markdown.js";
 import {
   $,
@@ -10,7 +10,12 @@ import {
   setHudState,
   setHudVoiceLevel
 } from "./ui.js";
-import { saveLocalSnapshot, scheduleCloudSync } from "./sync.js";
+import {
+  saveLocalSnapshot,
+  scheduleCloudSync,
+  uploadMediaAsset,
+  fetchMediaAsset
+} from "./sync.js";
 import { renderSchedule, renderTodos, renderNotes } from "./workspace.js";
 
 let unauthorizedHandler = null;
@@ -311,12 +316,40 @@ function buildAiMessageElement(msg) {
     media.title = "Click to inspect full screen";
     media.innerHTML = `<img src="${msg.generatedImage}" alt="Generated visual" />`;
     row.appendChild(media);
+  } else if (msg.generatedImageMediaId) {
+    const media = document.createElement("div");
+    media.className = "media-card media-inspectable";
+    media.title = "Click to inspect full screen";
+    media.innerHTML = `<div class="media-loading-placeholder">Loading visual...</div>`;
+    row.appendChild(media);
+    fetchMediaAsset(msg.generatedImageMediaId).then((asset) => {
+      if (asset?.dataUrl) {
+        msg.generatedImage = asset.dataUrl;
+        media.innerHTML = `<img src="${asset.dataUrl}" alt="${escapeHtml(asset.name || "Generated visual")}" />`;
+      } else {
+        media.innerHTML = `<div class="media-loading-placeholder">Visual unavailable</div>`;
+      }
+    });
   } else if (msg.generatedSvg) {
     const media = document.createElement("div");
     media.className = "media-card media-inspectable";
     media.title = "Click to inspect full screen";
     media.innerHTML = `${msg.generatedSvg}`;
     row.appendChild(media);
+  } else if (msg.generatedSvgMediaId) {
+    const media = document.createElement("div");
+    media.className = "media-card media-inspectable";
+    media.title = "Click to inspect full screen";
+    media.innerHTML = `<div class="media-loading-placeholder">Loading diagram...</div>`;
+    row.appendChild(media);
+    fetchMediaAsset(msg.generatedSvgMediaId).then((asset) => {
+      if (asset?.svg) {
+        msg.generatedSvg = asset.svg;
+        media.innerHTML = `${asset.svg}`;
+      } else {
+        media.innerHTML = `<div class="media-loading-placeholder">Diagram unavailable</div>`;
+      }
+    });
   }
 
   const toolbar = document.createElement("div");
@@ -385,18 +418,45 @@ export function renderActiveChat() {
       const row = document.createElement("div");
       row.className = "msg-row user";
 
-      if (msg.attachment) {
-        const tag = document.createElement("div");
-        tag.className = "user-attachment-tag";
-        if (msg.attachment.dataUrl && (msg.attachment.mimeType || "").startsWith("image/")) {
-          const img = document.createElement("img");
-          img.src = msg.attachment.dataUrl;
-          img.alt = msg.attachment.name;
-          tag.appendChild(img);
-        } else {
-          tag.textContent = `Attached: ${msg.attachment.name}`;
-        }
-        row.appendChild(tag);
+      const msgAttachments = Array.isArray(msg.attachments)
+        ? msg.attachments
+        : msg.attachment
+        ? [msg.attachment]
+        : [];
+
+      if (msgAttachments.length) {
+        const attRow = document.createElement("div");
+        attRow.className = "user-attachments-row";
+        msgAttachments.forEach((att) => {
+          if (!att) return;
+          const tag = document.createElement("div");
+          tag.className = "user-attachment-tag";
+          const isImg = (att.mimeType || "").startsWith("image/") || att.type === "inline";
+          if (att.dataUrl && isImg) {
+            const img = document.createElement("img");
+            img.src = att.dataUrl;
+            img.alt = att.name || "Attachment";
+            tag.appendChild(img);
+          } else if (att.mediaId && isImg) {
+            tag.textContent = `Loading ${att.name || "image"}...`;
+            fetchMediaAsset(att.mediaId).then((asset) => {
+              if (asset?.dataUrl) {
+                att.dataUrl = asset.dataUrl;
+                tag.textContent = "";
+                const img = document.createElement("img");
+                img.src = asset.dataUrl;
+                img.alt = att.name || "Attachment";
+                tag.appendChild(img);
+              } else {
+                tag.textContent = `Attached: ${att.name || "image"}`;
+              }
+            });
+          } else {
+            tag.textContent = `Attached: ${att.name || "file"}`;
+          }
+          attRow.appendChild(tag);
+        });
+        row.appendChild(attRow);
       }
 
       if (msg.text) {
@@ -424,35 +484,311 @@ export function autoResizeInput() {
 
 export function updateSendButtonState() {
   const hasText = $("prompt-input").value.trim().length > 0;
-  const hasFile = Boolean(state.pendingAttachment);
+  const hasFile = state.pendingAttachments.length > 0 || Boolean(state.pendingAttachment);
   $("send-btn").disabled = state.isSending || (!hasText && !hasFile);
 }
 
-export function setPendingAttachment(att) {
-  state.pendingAttachment = att;
+function getAttachmentBadgeLabel(att) {
+  const name = String(att?.name || "").toLowerCase();
+  const mime = String(att?.mimeType || "").toLowerCase();
+  if (mime.startsWith("image/")) return "IMG";
+  if (name.endsWith(".pdf") || mime === "application/pdf") return "PDF";
+  if (name.endsWith(".json") || mime.includes("json")) return "JSON";
+  if (name.endsWith(".csv") || mime.includes("csv")) return "CSV";
+  if (name.endsWith(".md")) return "MD";
+  if (name.endsWith(".pptx")) return "PPTX";
+  if (/\.(js|ts|tsx|jsx|py|c|cpp|h|hpp|java|cs|rs|go|html|css|sql|v|sv|vhd|asm|m)$/.test(name)) {
+    return "CODE";
+  }
+  return "TXT";
+}
+
+function formatAttachmentSize(att) {
+  if (att?.content) return `${att.content.length.toLocaleString()} chars`;
+  if (att?.slidesText) return `${att.slideCount || 0} slides`;
+  if (att?.size) {
+    if (att.size >= 1024 * 1024) return `${(att.size / (1024 * 1024)).toFixed(1)} MB`;
+    return `${Math.max(1, Math.round(att.size / 1024))} KB`;
+  }
+  return "";
+}
+
+function renderAttachmentChips() {
   const preview = $("attachment-preview");
-  const thumb = $("preview-thumb");
-  if (!att) {
+  const chipsEl = $("attachment-chips");
+  const list = state.pendingAttachments;
+
+  if (!preview || !chipsEl) return;
+  chipsEl.innerHTML = "";
+
+  if (!list.length) {
     preview.classList.add("hidden");
-    thumb.classList.add("hidden");
-    thumb.src = "";
     updateSendButtonState();
     return;
   }
-  const sizeInfo = att.content
-    ? ` (${att.content.length.toLocaleString()} chars)`
-    : att.slidesText
-    ? ` (${att.slideCount} slides)`
-    : "";
-  $("preview-name").textContent = att.name + sizeInfo;
-  if (att.dataUrl) {
-    thumb.src = att.dataUrl;
-    thumb.classList.remove("hidden");
-  } else {
-    thumb.classList.add("hidden");
-  }
+
+  list.forEach((att, idx) => {
+    const chip = document.createElement("div");
+    chip.className = "attachment-chip";
+
+    if (att.dataUrl && (att.mimeType || "").startsWith("image/")) {
+      const thumb = document.createElement("img");
+      thumb.className = "attachment-chip-thumb";
+      thumb.src = att.dataUrl;
+      thumb.alt = att.name || "Image";
+      chip.appendChild(thumb);
+    } else {
+      const badge = document.createElement("span");
+      badge.className = "attachment-chip-badge";
+      badge.textContent = getAttachmentBadgeLabel(att);
+      chip.appendChild(badge);
+    }
+
+    const meta = document.createElement("div");
+    meta.className = "attachment-chip-meta";
+    const nameSpan = document.createElement("span");
+    nameSpan.className = "attachment-chip-name";
+    nameSpan.textContent = att.name || "attachment";
+    nameSpan.title = att.name || "attachment";
+    meta.appendChild(nameSpan);
+
+    const sizeText = formatAttachmentSize(att);
+    if (sizeText) {
+      const sizeSpan = document.createElement("span");
+      sizeSpan.className = "attachment-chip-size";
+      sizeSpan.textContent = sizeText;
+      meta.appendChild(sizeSpan);
+    }
+    chip.appendChild(meta);
+
+    const removeBtn = document.createElement("button");
+    removeBtn.className = "attachment-chip-remove";
+    removeBtn.type = "button";
+    removeBtn.title = `Remove ${att.name || "attachment"}`;
+    removeBtn.setAttribute("aria-label", `Remove ${att.name || "attachment"}`);
+    removeBtn.innerHTML = "&times;";
+    removeBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      removePendingAttachment(idx);
+    });
+    chip.appendChild(removeBtn);
+
+    chipsEl.appendChild(chip);
+  });
+
   preview.classList.remove("hidden");
   updateSendButtonState();
+}
+
+export function addPendingAttachment(att) {
+  if (!att) return;
+  const sig = `${att.name || ""}::${att.size || att.content?.length || att.data?.length || 0}`;
+  const exists = state.pendingAttachments.some(
+    (existing) =>
+      `${existing.name || ""}::${existing.size || existing.content?.length || existing.data?.length || 0}` ===
+      sig
+  );
+  if (exists) return;
+
+  state.pendingAttachments.push(att);
+  state.pendingAttachment = state.pendingAttachments[0] || null;
+  renderAttachmentChips();
+}
+
+export function removePendingAttachment(index) {
+  if (index < 0 || index >= state.pendingAttachments.length) return;
+  state.pendingAttachments.splice(index, 1);
+  state.pendingAttachment = state.pendingAttachments[0] || null;
+  renderAttachmentChips();
+}
+
+export function setPendingAttachment(att) {
+  if (!att) {
+    state.pendingAttachments = [];
+    state.pendingAttachment = null;
+    renderAttachmentChips();
+    return;
+  }
+  addPendingAttachment(att);
+}
+
+async function readFileAsAttachment(file) {
+  if (!file) return null;
+  const name = file.name || `pasted-${Date.now()}.png`;
+  const mimeType = file.type || "application/octet-stream";
+  const lower = name.toLowerCase();
+
+  if (mimeType.startsWith("image/") || /\.(png|jpe?g|gif|webp|bmp|svg)$/i.test(lower)) {
+    const dataUrl = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ""));
+      reader.onerror = () => reject(new Error("Failed to read image"));
+      reader.readAsDataURL(file);
+    });
+    const base64 = dataUrl.includes(",") ? dataUrl.split(",")[1] : "";
+    return {
+      type: "inline",
+      name,
+      mimeType: mimeType || "image/png",
+      data: base64,
+      dataUrl,
+      size: file.size
+    };
+  }
+
+  if (lower.endsWith(".pdf") || mimeType === "application/pdf") {
+    if (window.pdfjsLib) {
+      try {
+        const buf = await file.arrayBuffer();
+        if (!window.pdfjsLib.GlobalWorkerOptions.workerSrc) {
+          window.pdfjsLib.GlobalWorkerOptions.workerSrc =
+            "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+        }
+        const pdf = await window.pdfjsLib.getDocument({ data: buf }).promise;
+        let text = "";
+        for (let i = 1; i <= pdf.numPages; i++) {
+          const page = await pdf.getPage(i);
+          const content = await page.getTextContent();
+          text += `\n--- Page ${i} ---\n` + content.items.map((item) => item.str).join(" ");
+          if (text.length >= MAX_FILE_CHARS) break;
+        }
+        const trimmed = text.trim().slice(0, MAX_FILE_CHARS);
+        if (trimmed) {
+          return {
+            type: "text",
+            name,
+            mimeType: "application/pdf",
+            content: trimmed,
+            size: file.size
+          };
+        }
+      } catch {
+        // Fall through to inline fallback if small
+      }
+    }
+    if (file.size <= 4 * 1024 * 1024) {
+      const dataUrl = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ""));
+        reader.onerror = () => reject(new Error("Failed to read PDF"));
+        reader.readAsDataURL(file);
+      });
+      const base64 = dataUrl.includes(",") ? dataUrl.split(",")[1] : "";
+      return {
+        type: "inline",
+        name,
+        mimeType: "application/pdf",
+        data: base64,
+        size: file.size
+      };
+    }
+    return null;
+  }
+
+  const isTextLike =
+    mimeType.startsWith("text/") ||
+    /\.(txt|md|markdown|json|csv|tsv|xml|yaml|yml|log|sql|py|js|mjs|cjs|ts|tsx|jsx|java|cs|c|cpp|h|hpp|ino|v|sv|vhd|asm|m|rs|go|html|css|sh|bat|ps1)$/i.test(
+      lower
+    );
+
+  if (isTextLike) {
+    const rawText = await file.text();
+    return {
+      type: "text",
+      name,
+      mimeType: mimeType || "text/plain",
+      content: rawText.slice(0, MAX_FILE_CHARS),
+      size: file.size
+    };
+  }
+
+  return null;
+}
+
+async function processMultipleFiles(fileList) {
+  const files = Array.from(fileList || []);
+  for (const file of files) {
+    try {
+      const att = await readFileAsAttachment(file);
+      if (att) addPendingAttachment(att);
+    } catch {
+      // Ignore individual unreadable file
+    }
+  }
+}
+
+let multiFileInitialized = false;
+function initMultiFileAttachments() {
+  if (multiFileInitialized) return;
+  multiFileInitialized = true;
+
+  const fileInput = $("file-input");
+  const dropOverlay = $("drop-overlay");
+  const promptInput = $("prompt-input");
+
+  if (fileInput) {
+    fileInput.addEventListener("change", async (e) => {
+      const files = Array.from(e.target.files || []);
+      if (files.length > 0) {
+        await processMultipleFiles(files);
+        e.target.value = "";
+      }
+    });
+  }
+
+  let dragDepth = 0;
+  document.addEventListener("dragenter", (e) => {
+    if (!e.dataTransfer?.types?.includes("Files")) return;
+    e.preventDefault();
+    dragDepth += 1;
+    if (dropOverlay) dropOverlay.classList.remove("hidden");
+  });
+
+  document.addEventListener("dragover", (e) => {
+    if (!e.dataTransfer?.types?.includes("Files")) return;
+    e.preventDefault();
+  });
+
+  document.addEventListener("dragleave", (e) => {
+    if (!e.dataTransfer?.types?.includes("Files")) return;
+    dragDepth = Math.max(0, dragDepth - 1);
+    if (dragDepth === 0 && dropOverlay) {
+      dropOverlay.classList.add("hidden");
+    }
+  });
+
+  document.addEventListener("drop", async (e) => {
+    if (!e.dataTransfer?.files?.length) return;
+    e.preventDefault();
+    dragDepth = 0;
+    if (dropOverlay) dropOverlay.classList.add("hidden");
+    await processMultipleFiles(e.dataTransfer.files);
+  });
+
+  const handlePaste = async (e) => {
+    const items = Array.from(e.clipboardData?.items || []);
+    const pastedFiles = [];
+    for (const item of items) {
+      if (item.kind === "file") {
+        const f = item.getAsFile();
+        if (f) pastedFiles.push(f);
+      }
+    }
+    if (pastedFiles.length > 0) {
+      e.preventDefault();
+      await processMultipleFiles(pastedFiles);
+    }
+  };
+
+  if (promptInput) {
+    promptInput.addEventListener("paste", handlePaste);
+  }
+}
+
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", initMultiFileAttachments);
+} else {
+  initMultiFileAttachments();
 }
 
 function buildVaultContext(prompt) {
@@ -574,14 +910,19 @@ export async function sendMessage(overrideText = null) {
   if (state.isSending) return;
   const inputEl = $("prompt-input");
   const text = (overrideText !== null ? overrideText : inputEl.value).trim();
-  const attachment = state.pendingAttachment;
+  const attachments = state.pendingAttachments.length
+    ? [...state.pendingAttachments]
+    : state.pendingAttachment
+    ? [state.pendingAttachment]
+    : [];
+  const primaryAtt = attachments[0] || null;
 
-  if (!text && !attachment) return;
+  if (!text && !attachments.length) return;
 
-  const wakeOnly = !attachment && isWakeOnlyPrompt(text);
+  const wakeOnly = !attachments.length && isWakeOnlyPrompt(text);
   const placeholderTitle = wakeOnly
     ? "New chat"
-    : text.slice(0, 42) || attachment?.name || "New chat";
+    : text.slice(0, 42) || primaryAtt?.name || "New chat";
 
   let conv = getActiveConversation();
   if (!conv) {
@@ -604,14 +945,42 @@ export async function sendMessage(overrideText = null) {
       parts: [{ text: m.text }]
     }));
 
-  conv.messages.push({
+  const userMsg = {
     id: uid(),
     role: "user",
     text,
-    attachment: attachment
-      ? { name: attachment.name, mimeType: attachment.mimeType || "", dataUrl: attachment.dataUrl || "" }
-      : null
-  });
+    attachments: attachments.map((a) => ({
+      name: a.name,
+      mimeType: a.mimeType || "",
+      type: a.type || "file",
+      size: Number(a.size || 0),
+      dataUrl: a.dataUrl || "",
+      mediaId: a.mediaId || null
+    }))
+  };
+  conv.messages.push(userMsg);
+
+  // Persist uploaded attachments under media/ in GitHub storage asynchronously
+  if (attachments.length) {
+    Promise.all(
+      attachments.map(async (att, idx) => {
+        if (att.mediaId || (!att.dataUrl && !att.content)) return;
+        const uploaded = await uploadMediaAsset({
+          kind: "attachment",
+          name: att.name,
+          mimeType: att.mimeType || "application/octet-stream",
+          dataUrl: att.dataUrl || null,
+          content: att.content || null,
+          size: att.size || (att.content ? att.content.length : 0)
+        });
+        if (uploaded?.id && userMsg.attachments[idx]) {
+          userMsg.attachments[idx].mediaId = uploaded.id;
+        }
+      })
+    ).then(() => {
+      scheduleCloudSync();
+    });
+  }
 
   const pendingMsg = { id: uid(), role: "ai", text: "", pending: true };
   conv.messages.push(pendingMsg);
@@ -639,19 +1008,17 @@ export async function sendMessage(overrideText = null) {
     }))
   };
 
-  const cleanAttachment = attachment
-    ? {
-        type: attachment.type,
-        name: attachment.name,
-        mimeType: attachment.mimeType,
-        data: attachment.data,
-        fileUri: attachment.fileUri,
-        content: attachment.content,
-        slideCount: attachment.slideCount,
-        slidesText: attachment.slidesText,
-        slideImages: attachment.slideImages
-      }
-    : null;
+  const cleanAttachments = attachments.map((att) => ({
+    type: att.type,
+    name: att.name,
+    mimeType: att.mimeType,
+    data: att.data,
+    fileUri: att.fileUri,
+    content: att.content,
+    slideCount: att.slideCount,
+    slidesText: att.slidesText,
+    slideImages: att.slideImages
+  }));
 
   setHudState("thinking");
   let streamStarted = false;
@@ -707,7 +1074,8 @@ export async function sendMessage(overrideText = null) {
       {
         message: text,
         history: geminiHistory,
-        attachment: cleanAttachment,
+        attachments: cleanAttachments,
+        attachment: cleanAttachments[0] || null,
         vaultContext,
         workspaceSnapshot,
         needsTitle
@@ -727,6 +1095,12 @@ export async function sendMessage(overrideText = null) {
     }
     if (data.generatedImage) pendingMsg.generatedImage = data.generatedImage;
     if (data.generatedSvg) pendingMsg.generatedSvg = data.generatedSvg;
+    if (data.meta?.generatedImageMediaId) {
+      pendingMsg.generatedImageMediaId = data.meta.generatedImageMediaId;
+    }
+    if (data.meta?.generatedSvgMediaId) {
+      pendingMsg.generatedSvgMediaId = data.meta.generatedSvgMediaId;
+    }
 
     if (data.chatTitle && typeof data.chatTitle === "string") {
       conv.title = data.chatTitle.trim();

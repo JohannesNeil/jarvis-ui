@@ -44,6 +44,7 @@ export const state = {
   skills: [],
   vault: [],
   pendingAttachment: null,
+  pendingAttachments: [],
   pendingToolAction: null,
   isSending: false
 };
