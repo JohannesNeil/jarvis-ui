@@ -252,6 +252,27 @@
             <span class="hud-switch-slider"></span>
           </span>
         </label>
+
+        <label class="hud-toggle-row" for="direct-local-toggle">
+          <div class="hud-toggle-copy">
+            <span class="hud-field-label">Direct Local Mode</span>
+            <span class="hud-field-hint">Bypass cloud backend and stream directly from local Ollama</span>
+          </div>
+          <span class="hud-switch">
+            <input id="direct-local-toggle" type="checkbox" />
+            <span class="hud-switch-slider"></span>
+          </span>
+        </label>
+
+        <div class="hud-field-group">
+          <label for="local-ollama-url-input" class="hud-field-label">Local Ollama URL</label>
+          <input id="local-ollama-url-input" class="login-input" type="url" placeholder="http://127.0.0.1:11434" />
+        </div>
+
+        <div class="hud-field-group">
+          <label for="local-ollama-model-input" class="hud-field-label">Local Ollama Model</label>
+          <input id="local-ollama-model-input" class="login-input" type="text" placeholder="huihui_ai/qwen3.5-abliterated:2B" />
+        </div>
       </div>
 
       <div class="select-sheet-actions" style="justify-content: flex-end;">

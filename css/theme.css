@@ -1471,6 +1471,13 @@ code[class*="language-"] {
   box-shadow: 0 0 10px rgba(255, 179, 0, 0.18);
 }
 
+.ai-telemetry-pill.local-offline {
+  color: #6ee7b7;
+  background: rgba(16, 185, 129, 0.12);
+  border-color: rgba(16, 185, 129, 0.5);
+  box-shadow: 0 0 10px rgba(16, 185, 129, 0.18);
+}
+
 .inline-source-pill {
   display: inline-flex;
   align-items: center;

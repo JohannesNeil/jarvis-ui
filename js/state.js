@@ -11,6 +11,9 @@ export const STORAGE_KEYS = {
   uncensoredUrl: "jarvis_uncensored_url",
   uncensoredModel: "jarvis_uncensored_model",
   strictGrounding: "jarvis_strict_grounding",
+  directLocalMode: "jarvis_direct_local_mode",
+  localOllamaUrl: "jarvis_local_ollama_url",
+  localOllamaModel: "jarvis_local_ollama_model",
   conversations: "jarvis_conversations_v3",
   activeConvId: "jarvis_active_conv_v3",
   schedule: "jarvis_schedule_v3",
@@ -43,6 +46,11 @@ export const state = {
   uncensoredUrl: (localStorage.getItem(STORAGE_KEYS.uncensoredUrl) || "").trim(),
   uncensoredModel: (localStorage.getItem(STORAGE_KEYS.uncensoredModel) || "").trim(),
   strictGrounding: localStorage.getItem(STORAGE_KEYS.strictGrounding) !== "false",
+  directLocalMode: localStorage.getItem(STORAGE_KEYS.directLocalMode) === "true",
+  localOllamaUrl: (localStorage.getItem(STORAGE_KEYS.localOllamaUrl) || "http://127.0.0.1:11434").trim(),
+  localOllamaModel: (
+    localStorage.getItem(STORAGE_KEYS.localOllamaModel) || "huihui_ai/qwen3.5-abliterated:2B"
+  ).trim(),
   conversations: [],
   activeConvId: localStorage.getItem(STORAGE_KEYS.activeConvId) || "",
   schedule: [],

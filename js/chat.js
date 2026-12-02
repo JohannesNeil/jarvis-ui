@@ -234,13 +234,24 @@ export function renderConversationList() {
 }
 
 function formatProviderBadgeText(meta) {
-  if (!meta || (!meta.provider && !meta.rerouted && !meta.readOnlyFallback)) return "";
+  if (!meta) return "";
+  if (meta.localOffline) {
+    return "Local Device (Offline)";
+  }
+  if (!meta.provider && !meta.rerouted && !meta.readOnlyFallback && !meta.fallbackError) return "";
   const raw = String(meta.provider || "").trim();
   const shortModel = raw ? raw.split("/").pop() : "fallback";
+  let base = "";
   if (meta.rerouted || meta.readOnlyFallback) {
-    return `Read-Only Fallback (${shortModel})`;
+    base = `Read-Only Fallback (${shortModel})`;
+  } else if (raw) {
+    base = shortModel;
   }
-  return shortModel;
+  if (meta.fallbackError) {
+    const errPart = `Fallback failed (${meta.fallbackError})`;
+    return base ? `${base} • ${errPart}` : errPart;
+  }
+  return base;
 }
 
 function renderProviderPill(headEl, meta) {
@@ -250,7 +261,12 @@ function renderProviderPill(headEl, meta) {
   const label = formatProviderBadgeText(meta);
   if (!label) return;
   const pill = document.createElement("span");
-  pill.className = `ai-telemetry-pill${meta?.rerouted || meta?.readOnlyFallback ? " rerouted" : ""}`;
+  const modeClass = meta?.localOffline
+    ? " local-offline"
+    : meta?.rerouted || meta?.readOnlyFallback
+    ? " rerouted"
+    : "";
+  pill.className = `ai-telemetry-pill${modeClass}`;
   pill.textContent = label;
   pill.title = meta?.provider ? `Provider: ${meta.provider}` : label;
   headEl.appendChild(pill);
@@ -994,7 +1010,138 @@ export function abortActiveStream() {
   }
 }
 
+function stripThinkBlocks(text) {
+  return String(text || "")
+    .replace(/<think>[\s\S]*?<\/think>/gi, "")
+    .replace(/<think>[\s\S]*$/gi, "")
+    .trim();
+}
+
+async function queryLocalOllamaChat(payload, handlers = {}) {
+  const { onToken = null, onMeta = null, signal = undefined } =
+    typeof handlers === "function" ? { onToken: handlers } : handlers;
+
+  const baseUrl = (state.localOllamaUrl || "http://127.0.0.1:11434").replace(/\/+$/, "");
+  const model = (state.localOllamaModel || "huihui_ai/qwen3.5-abliterated:2B").trim();
+  const endpoint = baseUrl.endsWith("/v1")
+    ? `${baseUrl}/chat/completions`
+    : `${baseUrl}/v1/chat/completions`;
+
+  const messages = [
+    {
+      role: "system",
+      content: `You are ${ASSISTANT_NAME} — a composed, dry-witted British-butler chief-of-staff and engineering partner. Address the user naturally as "sir". /no_think`
+    }
+  ];
+
+  for (const turn of Array.isArray(payload?.history) ? payload.history : []) {
+    if (!turn || typeof turn !== "object") continue;
+    const role = turn.role === "model" || turn.role === "assistant" ? "assistant" : "user";
+    const text = Array.isArray(turn.parts)
+      ? turn.parts.map((p) => p?.text || "").join("\n").trim()
+      : String(turn.content || "").trim();
+    if (text) messages.push({ role, content: text });
+  }
+  if (payload?.message) {
+    messages.push({ role: "user", content: String(payload.message) });
+  }
+
+  const res = await fetch(endpoint, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      model,
+      messages,
+      reasoning_effort: "none",
+      stream: true
+    }),
+    signal
+  });
+
+  if (!res.ok) {
+    const errText = await res.text().catch(() => "");
+    throw new Error(`Local Ollama HTTP ${res.status}${errText ? `: ${errText.slice(0, 120)}` : ""}`);
+  }
+
+  const localMeta = { provider: model, localOffline: true, complete: true };
+  if (typeof onMeta === "function") onMeta(localMeta);
+
+  if (res.body && typeof res.body.getReader === "function") {
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let sseBuffer = "";
+    let rawAccum = "";
+    let emittedLen = 0;
+
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        sseBuffer += decoder.decode(value, { stream: true });
+        const lines = sseBuffer.split("\n");
+        sseBuffer = lines.pop() || "";
+
+        for (const line of lines) {
+          const trimmed = line.trim();
+          if (!trimmed || !trimmed.startsWith("data:")) continue;
+          const dataStr = trimmed.slice(5).trim();
+          if (dataStr === "[DONE]") break;
+          try {
+            const parsed = JSON.parse(dataStr);
+            const deltaText = parsed?.choices?.[0]?.delta?.content || "";
+            if (!deltaText) continue;
+            rawAccum += deltaText;
+            const openIdx = rawAccum.lastIndexOf("<think>");
+            const closeIdx = rawAccum.lastIndexOf("</think>");
+            if (openIdx > closeIdx) continue;
+            const cleaned = stripThinkBlocks(rawAccum);
+            if (cleaned.length > emittedLen) {
+              const newDelta = cleaned.slice(emittedLen);
+              emittedLen = cleaned.length;
+              if (typeof onToken === "function") onToken(newDelta);
+            }
+          } catch {}
+        }
+      }
+    } finally {
+      try {
+        reader.releaseLock();
+      } catch {}
+    }
+
+    const finalReply = stripThinkBlocks(rawAccum);
+    if (finalReply.length > emittedLen && typeof onToken === "function") {
+      onToken(finalReply.slice(emittedLen));
+    }
+
+    return {
+      reply: finalReply || "I did not receive a response from the local model, sir.",
+      citations: [],
+      generatedImage: null,
+      generatedSvg: null,
+      updatedWorkspace: null,
+      chatTitle: null,
+      meta: localMeta
+    };
+  }
+
+  const data = await res.json().catch(() => ({}));
+  const reply = stripThinkBlocks(data?.choices?.[0]?.message?.content || "");
+  return {
+    reply: reply || "I did not receive a response from the local model, sir.",
+    citations: [],
+    generatedImage: null,
+    generatedSvg: null,
+    updatedWorkspace: null,
+    chatTitle: null,
+    meta: localMeta
+  };
+}
+
 async function queryWorkerChat(payload, handlers = {}) {
+  if ((state.directLocalMode || !navigator.onLine) && state.localOllamaUrl) {
+    return queryLocalOllamaChat(payload, handlers);
+  }
   const { onToken = null, onMeta = null, onCitations = null, signal = undefined } =
     typeof handlers === "function" ? { onToken: handlers } : handlers;
 

@@ -147,11 +147,17 @@ export function openServerModal() {
   const tunnelUrlInput = $("tunnel-url-input");
   const tunnelModelInput = $("tunnel-model-input");
   const strictToggle = $("strict-grounding-toggle");
+  const directLocalToggle = $("direct-local-toggle");
+  const localUrlInput = $("local-ollama-url-input");
+  const localModelInput = $("local-ollama-model-input");
   const modal = $("server-modal");
   if (input) input.value = state.apiUrl;
   if (tunnelUrlInput) tunnelUrlInput.value = state.uncensoredUrl || "";
   if (tunnelModelInput) tunnelModelInput.value = state.uncensoredModel || "";
   if (strictToggle) strictToggle.checked = state.strictGrounding !== false;
+  if (directLocalToggle) directLocalToggle.checked = Boolean(state.directLocalMode);
+  if (localUrlInput) localUrlInput.value = state.localOllamaUrl || "http://127.0.0.1:11434";
+  if (localModelInput) localModelInput.value = state.localOllamaModel || "huihui_ai/qwen3.5-abliterated:2B";
   setTunnelStatus(state.uncensoredUrl ? "offline" : "unset");
   if (modal) modal.classList.remove("hidden");
 }
@@ -166,16 +172,26 @@ export function saveServerSettings() {
   const nextTunnelUrl = ($("tunnel-url-input")?.value || "").trim();
   const nextTunnelModel = ($("tunnel-model-input")?.value || "").trim();
   const nextStrict = Boolean($("strict-grounding-toggle")?.checked);
+  const nextDirectLocal = Boolean($("direct-local-toggle")?.checked);
+  const nextLocalUrl = ($("local-ollama-url-input")?.value || "").trim() || "http://127.0.0.1:11434";
+  const nextLocalModel =
+    ($("local-ollama-model-input")?.value || "").trim() || "huihui_ai/qwen3.5-abliterated:2B";
 
   state.apiUrl = nextUrl;
   state.uncensoredUrl = nextTunnelUrl;
   state.uncensoredModel = nextTunnelModel;
   state.strictGrounding = nextStrict;
+  state.directLocalMode = nextDirectLocal;
+  state.localOllamaUrl = nextLocalUrl;
+  state.localOllamaModel = nextLocalModel;
 
   localStorage.setItem(STORAGE_KEYS.apiUrl, state.apiUrl);
   localStorage.setItem(STORAGE_KEYS.uncensoredUrl, state.uncensoredUrl);
   localStorage.setItem(STORAGE_KEYS.uncensoredModel, state.uncensoredModel);
   localStorage.setItem(STORAGE_KEYS.strictGrounding, String(state.strictGrounding));
+  localStorage.setItem(STORAGE_KEYS.directLocalMode, String(state.directLocalMode));
+  localStorage.setItem(STORAGE_KEYS.localOllamaUrl, state.localOllamaUrl);
+  localStorage.setItem(STORAGE_KEYS.localOllamaModel, state.localOllamaModel);
   closeServerModal();
 }
 
