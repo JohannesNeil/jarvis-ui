@@ -13,13 +13,36 @@ const SpeechRecognitionCtor =
 
 let recognition = null;
 let isListening = false;
+let wantListening = false;
+let restartTimer = null;
 let isSpeaking = false;
 let basePromptText = "";
 let finalTranscript = "";
 let activeUtterance = null;
+let toastTimer = null;
 
 function $(id) {
   return document.getElementById(id);
+}
+
+function showVoiceNotice(message, isError = false) {
+  if (!message) return;
+  let toast = $("voice-toast");
+  if (!toast) {
+    toast = document.createElement("div");
+    toast.id = "voice-toast";
+    toast.className = "voice-toast hidden";
+    toast.setAttribute("role", "status");
+    toast.setAttribute("aria-live", "polite");
+    document.body.appendChild(toast);
+  }
+  toast.textContent = message;
+  toast.classList.toggle("is-error", Boolean(isError));
+  toast.classList.remove("hidden");
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    toast.classList.add("hidden");
+  }, 4500);
 }
 
 function updateVoiceHudOverlay() {
@@ -175,6 +198,11 @@ export function toggleVoiceOutput() {
 }
 
 export function stopListening() {
+  wantListening = false;
+  if (restartTimer) {
+    clearTimeout(restartTimer);
+    restartTimer = null;
+  }
   if (recognition && isListening) {
     try {
       recognition.stop();
@@ -187,32 +215,20 @@ export function stopListening() {
   updateVoiceButtonsUI();
 }
 
-export function startListening() {
-  if (!SpeechRecognitionCtor) {
-    updateVoiceButtonsUI();
-    return false;
-  }
-  if (isListening) return true;
-
-  // Avoid feedback loop if TTS is currently speaking
-  if (isSpeaking) stopSpeaking();
-
+function createRecognitionInstance() {
   const promptEl = $("prompt-input");
-  basePromptText = promptEl ? promptEl.value.trimEnd() : "";
-  finalTranscript = "";
+  const rec = new SpeechRecognitionCtor();
+  rec.continuous = true;
+  rec.interimResults = true;
+  rec.lang = navigator.language || "en-US";
 
-  recognition = new SpeechRecognitionCtor();
-  recognition.continuous = true;
-  recognition.interimResults = true;
-  recognition.lang = navigator.language || "en-US";
-
-  recognition.onstart = () => {
+  rec.onstart = () => {
     isListening = true;
     setHudState("listening");
     updateVoiceButtonsUI();
   };
 
-  recognition.onresult = (event) => {
+  rec.onresult = (event) => {
     let interim = "";
     let finalized = "";
     for (let i = event.resultIndex; i < event.results.length; i++) {
@@ -238,22 +254,73 @@ export function startListening() {
     }
   };
 
-  recognition.onerror = () => {
+  rec.onerror = (event) => {
+    const errCode = event?.error || "unknown";
+    if (errCode === "no-speech" || errCode === "aborted") {
+      return;
+    }
+    if (errCode === "network") {
+      wantListening = false;
+      showVoiceNotice("Brave blocks Web Speech API — use Chrome or Edge", true);
+    } else if (errCode === "not-allowed" || errCode === "service-not-allowed") {
+      wantListening = false;
+      showVoiceNotice("Microphone permission denied", true);
+    } else {
+      wantListening = false;
+      showVoiceNotice(`Voice input error: ${errCode}`, true);
+    }
     isListening = false;
     if (!isSpeaking) setHudState("idle");
     updateVoiceButtonsUI();
   };
 
-  recognition.onend = () => {
+  rec.onend = () => {
     isListening = false;
+    if (wantListening) {
+      if (restartTimer) clearTimeout(restartTimer);
+      restartTimer = setTimeout(() => {
+        restartTimer = null;
+        if (!wantListening) return;
+        try {
+          recognition = createRecognitionInstance();
+          recognition.start();
+        } catch {
+          wantListening = false;
+          if (!isSpeaking) setHudState("idle");
+          updateVoiceButtonsUI();
+        }
+      }, 150);
+      return;
+    }
     if (!isSpeaking) setHudState("idle");
     updateVoiceButtonsUI();
   };
 
+  return rec;
+}
+
+export function startListening() {
+  if (!SpeechRecognitionCtor) {
+    showVoiceNotice("Web Speech API is not supported in this browser", true);
+    updateVoiceButtonsUI();
+    return false;
+  }
+  if (isListening || wantListening) return true;
+
+  // Avoid feedback loop if TTS is currently speaking
+  if (isSpeaking) stopSpeaking();
+
+  const promptEl = $("prompt-input");
+  basePromptText = promptEl ? promptEl.value.trimEnd() : "";
+  finalTranscript = "";
+  wantListening = true;
+
+  recognition = createRecognitionInstance();
   try {
     recognition.start();
     return true;
   } catch {
+    wantListening = false;
     isListening = false;
     updateVoiceButtonsUI();
     return false;
@@ -261,16 +328,72 @@ export function startListening() {
 }
 
 export function toggleListening() {
-  if (isListening) stopListening();
+  if (isListening || wantListening) stopListening();
   else startListening();
 }
 
 export function initVoiceModule() {
   const micBtn = $("mic-btn");
   if (micBtn) {
-    micBtn.addEventListener("click", () => {
-      if (!SpeechRecognitionCtor) return;
-      toggleListening();
+    const HOLD_THRESHOLD_MS = 350;
+    let holdTimer = null;
+    let isHoldMode = false;
+    let pointerDownActive = false;
+
+    micBtn.addEventListener("pointerdown", (e) => {
+      if (e.button !== undefined && e.button > 0) return;
+      if (!SpeechRecognitionCtor) {
+        showVoiceNotice("Web Speech API is not supported in this browser", true);
+        return;
+      }
+      pointerDownActive = true;
+      isHoldMode = false;
+      if (holdTimer) clearTimeout(holdTimer);
+      holdTimer = setTimeout(() => {
+        holdTimer = null;
+        if (!pointerDownActive) return;
+        isHoldMode = true;
+        if (!isListening && !wantListening) {
+          startListening();
+        }
+      }, HOLD_THRESHOLD_MS);
+    });
+
+    const handlePointerRelease = () => {
+      if (!pointerDownActive) return;
+      pointerDownActive = false;
+      if (holdTimer) {
+        clearTimeout(holdTimer);
+        holdTimer = null;
+      }
+      if (isHoldMode) {
+        stopListening();
+      } else {
+        toggleListening();
+      }
+      isHoldMode = false;
+    };
+
+    micBtn.addEventListener("pointerup", handlePointerRelease);
+    micBtn.addEventListener("pointercancel", () => {
+      if (!pointerDownActive) return;
+      pointerDownActive = false;
+      if (holdTimer) {
+        clearTimeout(holdTimer);
+        holdTimer = null;
+      }
+      if (isHoldMode) {
+        stopListening();
+      }
+      isHoldMode = false;
+    });
+
+    micBtn.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        if (!SpeechRecognitionCtor) return;
+        toggleListening();
+      }
     });
   }
 

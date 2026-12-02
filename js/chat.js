@@ -1226,6 +1226,17 @@ async function queryWorkerChat(payload, handlers = {}) {
       }
       if ((eventType === "done" || parsed.done) && parsed.response) {
         finalResponse = parsed.response;
+        const doneFallbackError =
+          parsed.response?.meta?.fallbackError || parsed.fallbackError || "";
+        if (doneFallbackError) {
+          finalResponse.meta = {
+            ...(finalResponse.meta || {}),
+            fallbackError: doneFallbackError
+          };
+          if (typeof onMeta === "function") {
+            onMeta({ fallbackError: doneFallbackError });
+          }
+        }
         return false;
       }
       return false;

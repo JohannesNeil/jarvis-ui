@@ -1978,3 +1978,26 @@ code[class*="language-"] {
   border-radius: 50%;
   flex-shrink: 0;
 }
+
+.voice-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 84px;
+  transform: translateX(-50%);
+  z-index: 60;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  color: var(--text-primary);
+  font-size: 0.78rem;
+  font-weight: 500;
+  box-shadow: var(--shadow-float);
+  pointer-events: none;
+}
+
+.voice-toast.is-error {
+  border-color: var(--amber-border);
+  background: var(--amber-soft);
+  color: var(--amber-primary);
+}
