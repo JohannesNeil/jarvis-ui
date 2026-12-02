@@ -2001,3 +2001,20 @@ code[class*="language-"] {
   background: var(--amber-soft);
   color: var(--amber-primary);
 }
+
+.voice-status-pill {
+  display: inline-flex;
+  align-items: center;
+  align-self: center;
+  margin-bottom: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--accent-soft);
+  background: var(--bg-surface);
+  color: var(--accent);
+  font-family: var(--font-mono, monospace);
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  box-shadow: var(--shadow-card);
+}
