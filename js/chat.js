@@ -233,36 +233,130 @@ export function renderConversationList() {
   });
 }
 
-function buildCitationsElement(citations) {
+function formatProviderBadgeText(meta) {
+  if (!meta || (!meta.provider && !meta.rerouted && !meta.readOnlyFallback)) return "";
+  const raw = String(meta.provider || "").trim();
+  const shortModel = raw ? raw.split("/").pop() : "fallback";
+  if (meta.rerouted || meta.readOnlyFallback) {
+    return `Read-Only Fallback (${shortModel})`;
+  }
+  return shortModel;
+}
+
+function renderProviderPill(headEl, meta) {
+  if (!headEl) return;
+  const existing = headEl.querySelector(".ai-telemetry-pill");
+  if (existing) existing.remove();
+  const label = formatProviderBadgeText(meta);
+  if (!label) return;
+  const pill = document.createElement("span");
+  pill.className = `ai-telemetry-pill${meta?.rerouted || meta?.readOnlyFallback ? " rerouted" : ""}`;
+  pill.textContent = label;
+  pill.title = meta?.provider ? `Provider: ${meta.provider}` : label;
+  headEl.appendChild(pill);
+}
+
+function decorateInlineSourcePills(contentEl, citations, msgId) {
+  if (!contentEl) return;
+  const valid = (Array.isArray(citations) ? citations : []).filter(
+    (c) => c && typeof c.url === "string" && /^https?:\/\//i.test(c.url)
+  );
+  if (!valid.length) return;
+
+  const walker = document.createTreeWalker(contentEl, NodeFilter.SHOW_TEXT);
+  const textNodes = [];
+  let node;
+  while ((node = walker.nextNode())) {
+    const parent = node.parentElement;
+    if (!parent || parent.closest("pre, code, a, button")) continue;
+    if (/\[Source\s+\d+\]/i.test(node.nodeValue || "")) {
+      textNodes.push(node);
+    }
+  }
+
+  textNodes.forEach((textNode) => {
+    const parts = String(textNode.nodeValue || "").split(/(\[Source\s+\d+\])/gi);
+    if (parts.length <= 1) return;
+    const frag = document.createDocumentFragment();
+    parts.forEach((part) => {
+      const m = part.match(/^\[Source\s+(\d+)\]$/i);
+      if (m) {
+        const srcNum = Number(m[1]);
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "inline-source-pill";
+        btn.textContent = `[Source ${srcNum}]`;
+        btn.dataset.sourceIdx = String(srcNum);
+        btn.addEventListener("click", () => {
+          const drawer = document.getElementById(`sources-drawer-${msgId}`);
+          if (!drawer) return;
+          drawer.open = true;
+          const targetRow = drawer.querySelector(`.verified-source-item[data-source-idx="${srcNum}"]`);
+          drawer.querySelectorAll(".verified-source-item.highlighted").forEach((el) => el.classList.remove("highlighted"));
+          if (targetRow) {
+            targetRow.classList.add("highlighted");
+            targetRow.scrollIntoView({ behavior: "smooth", block: "nearest" });
+          } else {
+            drawer.scrollIntoView({ behavior: "smooth", block: "nearest" });
+          }
+        });
+        frag.appendChild(btn);
+      } else if (part) {
+        frag.appendChild(document.createTextNode(part));
+      }
+    });
+    textNode.parentNode.replaceChild(frag, textNode);
+  });
+}
+
+function buildCitationsElement(citations, msgId = "") {
   const valid = (Array.isArray(citations) ? citations : []).filter(
     (c) => c && typeof c.url === "string" && /^https?:\/\//i.test(c.url)
   );
   if (!valid.length) return null;
 
-  const wrap = document.createElement("div");
-  wrap.className = "citations-bar";
-  wrap.style.cssText =
-    "display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;align-items:center;";
+  const drawer = document.createElement("details");
+  drawer.className = "verified-sources-drawer";
+  if (msgId) drawer.id = `sources-drawer-${msgId}`;
 
-  valid.forEach((c) => {
-    const link = document.createElement("a");
-    link.className = "citation-pill";
-    link.href = c.url;
-    link.target = "_blank";
-    link.rel = "noopener noreferrer";
-    link.style.cssText =
-      "display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;" +
-      "font-size:12px;text-decoration:none;border:1px solid var(--border-color, rgba(255,255,255,0.14));" +
-      "background:var(--surface-elevated, rgba(255,255,255,0.04));color:var(--accent, #60a5fa);";
+  const summary = document.createElement("summary");
+  summary.className = "verified-sources-summary";
+  summary.innerHTML =
+    `<span class="verified-sources-title">Verified Sources</span>` +
+    `<span class="verified-sources-count">${valid.length}</span>`;
+  drawer.appendChild(summary);
 
-    const label = c.source || c.title || "Verified Source";
+  const list = document.createElement("div");
+  list.className = "verified-sources-list";
+
+  valid.forEach((c, idx) => {
+    const srcNum = idx + 1;
+    const item = document.createElement("a");
+    item.className = "verified-source-item";
+    item.dataset.sourceIdx = String(srcNum);
+    item.href = c.url;
+    item.target = "_blank";
+    item.rel = "noopener noreferrer";
+
+    const badge = document.createElement("span");
+    badge.className = "verified-source-num";
+    badge.textContent = `[${srcNum}]`;
+
+    const body = document.createElement("span");
+    body.className = "verified-source-meta";
+    const label = c.title || c.source || "Verified Source";
+    const sourceHost = c.source && c.title && c.source !== c.title ? `${c.source} • ` : "";
     const timeSuffix = c.publishedAt ? ` • ${c.publishedAt}` : "";
-    link.textContent = `${label}${timeSuffix}`;
-    link.title = c.title ? `${c.title} (${c.url})` : c.url;
-    wrap.appendChild(link);
+    body.textContent = `${sourceHost}${label}${timeSuffix}`;
+    item.title = c.url;
+
+    item.appendChild(badge);
+    item.appendChild(body);
+    list.appendChild(item);
   });
 
-  return wrap;
+  drawer.appendChild(list);
+  return drawer;
 }
 
 function buildAiMessageElement(msg) {
@@ -279,6 +373,7 @@ function buildAiMessageElement(msg) {
       `</svg>` +
     `</div>` +
     `<span>${escapeHtml(ASSISTANT_NAME)}</span>`;
+  renderProviderPill(head, msg.meta);
 
   const content = document.createElement("div");
   content.className = "ai-content";
@@ -292,6 +387,7 @@ function buildAiMessageElement(msg) {
 
   const { html, codeBlocks } = renderMarkdown(msg.text || "");
   content.innerHTML = html;
+  decorateInlineSourcePills(content, msg.citations, msg.id);
   typesetMath(content);
 
   content.querySelectorAll(".code-wrapper").forEach((wrap) => {
@@ -305,7 +401,7 @@ function buildAiMessageElement(msg) {
   row.appendChild(head);
   row.appendChild(content);
 
-  const citationsEl = buildCitationsElement(msg.citations);
+  const citationsEl = buildCitationsElement(msg.citations, msg.id);
   if (citationsEl) {
     row.appendChild(citationsEl);
   }
@@ -544,7 +640,27 @@ export function autoResizeInput() {
 export function updateSendButtonState() {
   const hasText = $("prompt-input").value.trim().length > 0;
   const hasFile = state.pendingAttachments.length > 0 || Boolean(state.pendingAttachment);
-  $("send-btn").disabled = state.isSending || (!hasText && !hasFile);
+  const sendBtn = $("send-btn");
+  if (!sendBtn) return;
+
+  if (state.isSending) {
+    sendBtn.disabled = false;
+    sendBtn.classList.add("is-streaming");
+    sendBtn.title = "Stop generating";
+    sendBtn.innerHTML =
+      `<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor">` +
+        `<rect x="5" y="5" width="14" height="14" rx="2"></rect>` +
+      `</svg>`;
+  } else {
+    sendBtn.disabled = !hasText && !hasFile;
+    sendBtn.classList.remove("is-streaming");
+    sendBtn.title = "Send message";
+    sendBtn.innerHTML =
+      `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">` +
+        `<line x1="12" y1="19" x2="12" y2="5"></line>` +
+        `<polyline points="5 12 12 5 19 12"></polyline>` +
+      `</svg>`;
+  }
 }
 
 function getAttachmentBadgeLabel(att) {
@@ -868,23 +984,51 @@ function buildVaultContext(prompt) {
     .join("\n\n");
 }
 
-async function queryWorkerChat(payload, onToken = null) {
+let activeStreamController = null;
+
+export function abortActiveStream() {
+  if (activeStreamController) {
+    try {
+      activeStreamController.abort();
+    } catch {}
+  }
+}
+
+async function queryWorkerChat(payload, handlers = {}) {
+  const { onToken = null, onMeta = null, onCitations = null, signal = undefined } =
+    typeof handlers === "function" ? { onToken: handlers } : handlers;
+
   const base = state.apiUrl.replace(/\/+$/, "");
   if (!base) {
     throw new Error("No Backend Server URL configured. Open the sidebar gear icon to set your API URL.");
   }
 
+  const reqHeaders = {
+    "Content-Type": "application/json",
+    Accept: "text/event-stream, application/json",
+    "X-Strict-Grounding": String(state.strictGrounding !== false)
+  };
+  if (state.uncensoredUrl) {
+    reqHeaders["X-Uncensored-Url"] = state.uncensoredUrl;
+  }
+  if (state.uncensoredModel) {
+    reqHeaders["X-Uncensored-Model"] = state.uncensoredModel;
+  }
+
   const res = await fetch(`${base}/`, {
     method: "POST",
-    headers: getAuthHeaders({
-      "Content-Type": "application/json",
-      Accept: "text/event-stream, application/json"
-    }),
-    body: JSON.stringify({ ...payload, stream: true })
+    headers: getAuthHeaders(reqHeaders),
+    body: JSON.stringify({ ...payload, stream: true }),
+    signal
   });
 
   if (res.status === 401) {
     throw new Error("UNAUTHORIZED");
+  }
+
+  const headerProvider = (res.headers.get("X-Jarvis-Provider") || "").trim();
+  if (headerProvider && typeof onMeta === "function") {
+    onMeta({ provider: headerProvider, rerouted: false });
   }
 
   const contentType = res.headers.get("content-type") || "";
@@ -893,7 +1037,43 @@ async function queryWorkerChat(payload, onToken = null) {
     const reader = res.body.getReader();
     const decoder = new TextDecoder();
     let buffer = "";
+    let currentEvent = "message";
     let finalResponse = null;
+
+    const dispatchSsePayload = (eventType, dataStr) => {
+      if (dataStr === "[DONE]") return true;
+      let parsed = null;
+      try {
+        parsed = JSON.parse(dataStr);
+      } catch (err) {
+        if (err.message && err.message !== "Unexpected end of JSON input") {
+          return false;
+        }
+        return false;
+      }
+
+      if (eventType === "error" || parsed.error) {
+        throw new Error(parsed.error || "Stream error");
+      }
+      if (eventType === "meta") {
+        if (typeof onMeta === "function") onMeta(parsed);
+        return false;
+      }
+      if (eventType === "citations" && Array.isArray(parsed.citations)) {
+        if (typeof onCitations === "function") onCitations(parsed.citations);
+        return false;
+      }
+      if (eventType === "delta" || parsed.delta || parsed.token) {
+        const chunk = parsed.delta || parsed.token || "";
+        if (chunk && typeof onToken === "function") onToken(chunk);
+        return false;
+      }
+      if ((eventType === "done" || parsed.done) && parsed.response) {
+        finalResponse = parsed.response;
+        return false;
+      }
+      return false;
+    };
 
     try {
       while (true) {
@@ -905,46 +1085,25 @@ async function queryWorkerChat(payload, onToken = null) {
 
         for (const line of lines) {
           const trimmed = line.trim();
-          if (!trimmed || trimmed.startsWith(":")) continue;
+          if (!trimmed) {
+            currentEvent = "message";
+            continue;
+          }
+          if (trimmed.startsWith(":")) continue;
+          if (trimmed.startsWith("event:")) {
+            currentEvent = trimmed.slice(6).trim() || "message";
+            continue;
+          }
           if (trimmed.startsWith("data:")) {
             const dataStr = trimmed.slice(5).trim();
-            if (dataStr === "[DONE]") break;
-            try {
-              const parsed = JSON.parse(dataStr);
-              if (parsed.error) {
-                throw new Error(parsed.error);
-              }
-              if (parsed.token && typeof onToken === "function") {
-                onToken(parsed.token);
-              }
-              if (parsed.done && parsed.response) {
-                finalResponse = parsed.response;
-              }
-            } catch (err) {
-              if (err.message && err.message !== "Unexpected end of JSON input") {
-                if (err.message.startsWith("All configured AI providers failed") || !err.message.includes("JSON")) {
-                  throw err;
-                }
-              }
-            }
+            if (dispatchSsePayload(currentEvent, dataStr)) break;
           }
         }
       }
 
       if (buffer.trim().startsWith("data:")) {
         const dataStr = buffer.trim().slice(5).trim();
-        if (dataStr !== "[DONE]") {
-          try {
-            const parsed = JSON.parse(dataStr);
-            if (parsed.error) throw new Error(parsed.error);
-            if (parsed.token && typeof onToken === "function") {
-              onToken(parsed.token);
-            }
-            if (parsed.done && parsed.response) {
-              finalResponse = parsed.response;
-            }
-          } catch {}
-        }
+        dispatchSsePayload(currentEvent, dataStr);
       }
     } finally {
       try {
@@ -966,7 +1125,10 @@ async function queryWorkerChat(payload, onToken = null) {
 }
 
 export async function sendMessage(overrideText = null) {
-  if (state.isSending) return;
+  if (state.isSending) {
+    if (overrideText === null) abortActiveStream();
+    return;
+  }
   const inputEl = $("prompt-input");
   const text = (overrideText !== null ? overrideText : inputEl.value).trim();
   const attachments = state.pendingAttachments.length
@@ -1108,7 +1270,7 @@ export async function sendMessage(overrideText = null) {
     const content = row.querySelector(".ai-content");
     if (!content) return;
     const { html } = renderMarkdown(pendingMsg.text);
-    content.innerHTML = html;
+    content.innerHTML = `${html}<span class="stream-cursor" aria-hidden="true">▌</span>`;
     const scrollEl = $("chat-scroll");
     if (scrollEl) {
       scrollEl.scrollTop = scrollEl.scrollHeight;
@@ -1128,6 +1290,23 @@ export async function sendMessage(overrideText = null) {
     }
   };
 
+  const handleStreamMeta = (metaInfo) => {
+    if (!metaInfo || typeof metaInfo !== "object") return;
+    pendingMsg.meta = { ...(pendingMsg.meta || {}), ...metaInfo };
+    const container = $("messages-container");
+    const row = container?.querySelector(`.msg-row.ai[data-msg-id="${pendingMsg.id}"]`);
+    const head = row?.querySelector(".ai-msg-head");
+    if (head) renderProviderPill(head, pendingMsg.meta);
+  };
+
+  const handleStreamCitations = (citations) => {
+    if (Array.isArray(citations) && citations.length) {
+      pendingMsg.citations = citations;
+    }
+  };
+
+  activeStreamController = new AbortController();
+
   try {
     const data = await queryWorkerChat(
       {
@@ -1139,7 +1318,12 @@ export async function sendMessage(overrideText = null) {
         workspaceSnapshot,
         needsTitle
       },
-      handleStreamToken
+      {
+        onToken: handleStreamToken,
+        onMeta: handleStreamMeta,
+        onCitations: handleStreamCitations,
+        signal: activeStreamController.signal
+      }
     );
 
     if (rafId) {
@@ -1149,6 +1333,9 @@ export async function sendMessage(overrideText = null) {
 
     pendingMsg.pending = false;
     pendingMsg.text = data.reply || pendingMsg.text || "I didn't receive a valid response, sir.";
+    if (data.meta) {
+      pendingMsg.meta = { ...(pendingMsg.meta || {}), ...data.meta };
+    }
     if (Array.isArray(data.citations) && data.citations.length) {
       pendingMsg.citations = data.citations;
     }
@@ -1184,17 +1371,24 @@ export async function sendMessage(overrideText = null) {
       renderCalendar();
     }
   } catch (err) {
-    if (err.message === "UNAUTHORIZED") {
+    if (err.name === "AbortError") {
+      pendingMsg.pending = false;
+      if (!pendingMsg.text) {
+        pendingMsg.text = "Generation stopped, sir.";
+      }
+    } else if (err.message === "UNAUTHORIZED") {
       conv.messages = conv.messages.filter((m) => m.id !== pendingMsg.id);
       state.isSending = false;
       if (typeof unauthorizedHandler === "function") {
         unauthorizedHandler("Session expired. Please sign in with your passcode.");
       }
       return;
+    } else {
+      pendingMsg.pending = false;
+      pendingMsg.text = `Connection notice: ${err.message}`;
     }
-    pendingMsg.pending = false;
-    pendingMsg.text = `Connection notice: ${err.message}`;
   } finally {
+    activeStreamController = null;
     if (rafId) {
       cancelAnimationFrame(rafId);
       rafId = null;

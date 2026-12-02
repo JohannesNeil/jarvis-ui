@@ -213,15 +213,50 @@
     </div>
   </div>
 
-  <!-- BACKEND SERVER CONFIGURATION MODAL -->
+  <!-- BACKEND SERVER & ROUTING CONFIGURATION MODAL -->
   <div id="server-modal" class="modal-backdrop centered hidden">
-    <div class="dialog-card">
-      <h2>Backend API Endpoint</h2>
+    <div class="dialog-card server-settings-card">
+      <h2>Settings &amp; Backend Endpoint</h2>
       <p data-assistant-template="Your {name} Cloudflare Worker endpoint URL:">Your J.A.R.V.I.S. Cloudflare Worker endpoint URL:</p>
       <input id="server-url-input" class="login-input" type="url" placeholder="https://jarvis-brain.hydroflouride4.workers.dev" />
+
+      <div class="hud-settings-section">
+        <div class="hud-settings-heading">Routing &amp; Grounding</div>
+
+        <div class="hud-field-group">
+          <div class="hud-field-label-row">
+            <label for="tunnel-url-input" class="hud-field-label">Uncensored Tunnel URL</label>
+            <span id="tunnel-status-badge" class="tunnel-status-badge unset">
+              <span id="tunnel-status-dot" class="tunnel-status-dot"></span>
+              <span id="tunnel-status-text">Unset</span>
+            </span>
+          </div>
+          <div class="tunnel-input-row">
+            <input id="tunnel-url-input" class="login-input" type="url" placeholder="https://xxxx.trycloudflare.com" />
+            <button id="tunnel-ping-btn" class="sheet-btn tunnel-ping-btn" type="button">Ping / Test</button>
+          </div>
+        </div>
+
+        <div class="hud-field-group">
+          <label for="tunnel-model-input" class="hud-field-label">Custom Tunnel Model ID</label>
+          <input id="tunnel-model-input" class="login-input" type="text" placeholder="orcarouter/Qwen3.8-27B-Uncensored:iq4_xs" />
+        </div>
+
+        <label class="hud-toggle-row" for="strict-grounding-toggle">
+          <div class="hud-toggle-copy">
+            <span class="hud-field-label">Strict Citation &amp; Grounding Mode</span>
+            <span class="hud-field-hint">Require [Source N] citations and abstain on unverified claims</span>
+          </div>
+          <span class="hud-switch">
+            <input id="strict-grounding-toggle" type="checkbox" checked />
+            <span class="hud-switch-slider"></span>
+          </span>
+        </label>
+      </div>
+
       <div class="select-sheet-actions" style="justify-content: flex-end;">
         <button id="server-close-btn" class="sheet-btn" type="button">Cancel</button>
-        <button id="server-save-btn" class="sheet-btn primary" type="button">Save URL</button>
+        <button id="server-save-btn" class="sheet-btn primary" type="button">Save Settings</button>
       </div>
     </div>
   </div>

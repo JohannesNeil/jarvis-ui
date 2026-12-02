@@ -22,6 +22,8 @@ import {
   closeConfirmToolModal,
   openServerModal,
   closeServerModal,
+  saveServerSettings,
+  pingTunnelEndpoint,
   updateWelcomeBriefing
 } from "./ui.js";
 import {
@@ -196,12 +198,8 @@ document.addEventListener("DOMContentLoaded", async () => {
   $("open-server-btn").addEventListener("click", openServerModal);
   $("open-server-from-login").addEventListener("click", openServerModal);
   $("server-close-btn").addEventListener("click", closeServerModal);
-  $("server-save-btn").addEventListener("click", () => {
-    const nextUrl = $("server-url-input").value.trim() || DEFAULT_WORKER_URL;
-    state.apiUrl = nextUrl;
-    localStorage.setItem(STORAGE_KEYS.apiUrl, state.apiUrl);
-    closeServerModal();
-  });
+  $("server-save-btn").addEventListener("click", saveServerSettings);
+  $("tunnel-ping-btn")?.addEventListener("click", pingTunnelEndpoint);
 
   /* Select Text Sheet */
   $("select-close-btn").addEventListener("click", closeSelectTextModal);

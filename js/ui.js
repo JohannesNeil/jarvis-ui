@@ -1,4 +1,4 @@
-import { ASSISTANT_NAME, state, STORAGE_KEYS } from "./state.js";
+import { ASSISTANT_NAME, DEFAULT_WORKER_URL, state, STORAGE_KEYS, getAuthHeaders, hasValidSession } from "./state.js";
 
 export const $ = (id) => document.getElementById(id);
 
@@ -125,16 +125,100 @@ export function closeConfirmToolModal() {
   if (modal) modal.classList.add("hidden");
 }
 
+export function setTunnelStatus(status, detail = "") {
+  const badge = $("tunnel-status-badge");
+  const textEl = $("tunnel-status-text");
+  if (!badge || !textEl) return;
+  badge.classList.remove("connected", "offline", "unset", "testing");
+  badge.classList.add(status);
+  if (status === "connected") {
+    textEl.textContent = detail ? `Connected (${detail})` : "Connected";
+  } else if (status === "offline") {
+    textEl.textContent = detail ? `Offline (${detail})` : "Offline";
+  } else if (status === "testing") {
+    textEl.textContent = "Testing...";
+  } else {
+    textEl.textContent = "Unset";
+  }
+}
+
 export function openServerModal() {
   const input = $("server-url-input");
+  const tunnelUrlInput = $("tunnel-url-input");
+  const tunnelModelInput = $("tunnel-model-input");
+  const strictToggle = $("strict-grounding-toggle");
   const modal = $("server-modal");
   if (input) input.value = state.apiUrl;
+  if (tunnelUrlInput) tunnelUrlInput.value = state.uncensoredUrl || "";
+  if (tunnelModelInput) tunnelModelInput.value = state.uncensoredModel || "";
+  if (strictToggle) strictToggle.checked = state.strictGrounding !== false;
+  setTunnelStatus(state.uncensoredUrl ? "offline" : "unset");
   if (modal) modal.classList.remove("hidden");
 }
 
 export function closeServerModal() {
   const modal = $("server-modal");
   if (modal) modal.classList.add("hidden");
+}
+
+export function saveServerSettings() {
+  const nextUrl = ($("server-url-input")?.value || "").trim() || DEFAULT_WORKER_URL;
+  const nextTunnelUrl = ($("tunnel-url-input")?.value || "").trim();
+  const nextTunnelModel = ($("tunnel-model-input")?.value || "").trim();
+  const nextStrict = Boolean($("strict-grounding-toggle")?.checked);
+
+  state.apiUrl = nextUrl;
+  state.uncensoredUrl = nextTunnelUrl;
+  state.uncensoredModel = nextTunnelModel;
+  state.strictGrounding = nextStrict;
+
+  localStorage.setItem(STORAGE_KEYS.apiUrl, state.apiUrl);
+  localStorage.setItem(STORAGE_KEYS.uncensoredUrl, state.uncensoredUrl);
+  localStorage.setItem(STORAGE_KEYS.uncensoredModel, state.uncensoredModel);
+  localStorage.setItem(STORAGE_KEYS.strictGrounding, String(state.strictGrounding));
+  closeServerModal();
+}
+
+export async function pingTunnelEndpoint() {
+  const rawUrl = ($("tunnel-url-input")?.value || "").trim();
+  if (!rawUrl) {
+    setTunnelStatus("unset");
+    return;
+  }
+  const btn = $("tunnel-ping-btn");
+  if (btn) btn.disabled = true;
+  setTunnelStatus("testing");
+
+  try {
+    const base = (($("server-url-input")?.value || state.apiUrl || DEFAULT_WORKER_URL)).replace(/\/+$/, "");
+    if (hasValidSession()) {
+      const res = await fetch(`${base}/ping-tunnel`, {
+        method: "POST",
+        headers: getAuthHeaders({ "Content-Type": "application/json" }),
+        body: JSON.stringify({ url: rawUrl })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (data?.ok) {
+        setTunnelStatus("connected", data.latencyMs ? `${data.latencyMs}ms` : "");
+      } else {
+        setTunnelStatus("offline", data?.status ? `HTTP ${data.status}` : "");
+      }
+    } else {
+      const cleanOrigin = rawUrl.replace(/\/+$/, "");
+      const modelsEndpoint = cleanOrigin.endsWith("/v1")
+        ? `${cleanOrigin}/models`
+        : `${cleanOrigin}/v1/models`;
+      const started = performance.now();
+      const res = await fetch(modelsEndpoint, { method: "GET" });
+      const ms = Math.round(performance.now() - started);
+      if (res.ok) setTunnelStatus("connected", `${ms}ms`);
+      else setTunnelStatus("offline", `HTTP ${res.status}`);
+    }
+  } catch {
+    setTunnelStatus("offline");
+  } finally {
+    if (btn) btn.disabled = false;
+  }
 }
 
 
