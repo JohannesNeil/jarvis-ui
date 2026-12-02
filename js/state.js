@@ -1,6 +1,39 @@
-export const ASSISTANT_NAME = "J.A.R.V.I.S.";
+export const DEFAULT_ASSISTANT_NAME = "J.A.R.V.I.S.";
+export const ASSISTANT_NAME = DEFAULT_ASSISTANT_NAME;
+export const DEFAULT_OPERATOR_CALLSIGN = "ADMIN";
 export const DEFAULT_WORKER_URL = "https://jarvis-brain.hydroflouride4.workers.dev";
 export const MAX_FILE_CHARS = 180000;
+
+export const ACCENT_THEMES = {
+  gold: {
+    label: "Imperial Gold",
+    accent: "#f59e0b",
+    hover: "#d97706",
+    soft: "rgba(245, 158, 11, 0.14)",
+    glow: "rgba(245, 158, 11, 0.36)"
+  },
+  cyan: {
+    label: "Arc Cyan",
+    accent: "#38bdf8",
+    hover: "#0284c7",
+    soft: "rgba(56, 189, 248, 0.14)",
+    glow: "rgba(56, 189, 248, 0.36)"
+  },
+  crimson: {
+    label: "Crimson Mark",
+    accent: "#ef4444",
+    hover: "#dc2626",
+    soft: "rgba(239, 68, 68, 0.14)",
+    glow: "rgba(239, 68, 68, 0.36)"
+  },
+  emerald: {
+    label: "Emerald Matrix",
+    accent: "#10b981",
+    hover: "#059669",
+    soft: "rgba(16, 185, 129, 0.14)",
+    glow: "rgba(16, 185, 129, 0.36)"
+  }
+};
 
 export const STORAGE_KEYS = {
   apiUrl: "jarvis_api_url",
@@ -8,6 +41,10 @@ export const STORAGE_KEYS = {
   sessionExpiresAt: "jarvis_session_exp_v1",
   vaultKeyB64: "jarvis_vault_key_v1",
   theme: "jarvis_theme",
+  assistantName: "jarvis_assistant_name_v1",
+  operatorCallsign: "jarvis_operator_callsign_v1",
+  accentTheme: "jarvis_accent_theme_v1",
+  voiceOutput: "jarvis_voice_output_v1",
   uncensoredUrl: "jarvis_uncensored_url",
   uncensoredModel: "jarvis_uncensored_model",
   strictGrounding: "jarvis_strict_grounding",
@@ -21,7 +58,8 @@ export const STORAGE_KEYS = {
   notes: "jarvis_notes_v3",
   skills: "jarvis_skills_v3",
   vault: "jarvis_vault_v3",
-  offlineQueue: "jarvis_offline_queue_v1"
+  offlineQueue: "jarvis_offline_queue_v1",
+  offlinePromptQueue: "jarvis_offline_prompt_queue_v1"
 };
 
 // Purge any legacy plaintext passcode stored in localStorage
@@ -43,6 +81,10 @@ export const state = {
   sessionExpiresAt: Number(localStorage.getItem(STORAGE_KEYS.sessionExpiresAt) || 0),
   vaultKeyB64: localStorage.getItem(STORAGE_KEYS.vaultKeyB64) || "",
   theme: localStorage.getItem(STORAGE_KEYS.theme) || "dark",
+  assistantName: (localStorage.getItem(STORAGE_KEYS.assistantName) || DEFAULT_ASSISTANT_NAME).trim() || DEFAULT_ASSISTANT_NAME,
+  operatorCallsign: (localStorage.getItem(STORAGE_KEYS.operatorCallsign) || DEFAULT_OPERATOR_CALLSIGN).trim() || DEFAULT_OPERATOR_CALLSIGN,
+  accentTheme: localStorage.getItem(STORAGE_KEYS.accentTheme) || "gold",
+  voiceOutput: localStorage.getItem(STORAGE_KEYS.voiceOutput) === "true",
   uncensoredUrl: (localStorage.getItem(STORAGE_KEYS.uncensoredUrl) || "").trim(),
   uncensoredModel: (localStorage.getItem(STORAGE_KEYS.uncensoredModel) || "").trim(),
   strictGrounding: localStorage.getItem(STORAGE_KEYS.strictGrounding) !== "false",
@@ -61,7 +103,8 @@ export const state = {
   pendingAttachment: null,
   pendingAttachments: [],
   pendingToolAction: null,
-  isSending: false
+  isSending: false,
+  offlineQueue: []
 };
 
 export function uid() {
@@ -123,6 +166,8 @@ export function loadLocalData() {
     state.notes = JSON.parse(localStorage.getItem(STORAGE_KEYS.notes) || "[]");
     state.skills = JSON.parse(localStorage.getItem(STORAGE_KEYS.skills) || "[]");
     state.vault = JSON.parse(localStorage.getItem(STORAGE_KEYS.vault) || "[]");
+    const parsedQueue = JSON.parse(localStorage.getItem(STORAGE_KEYS.offlinePromptQueue) || "[]");
+    state.offlineQueue = Array.isArray(parsedQueue) ? parsedQueue : [];
   } catch {
     state.conversations = [];
     state.schedule = [];
@@ -130,7 +175,14 @@ export function loadLocalData() {
     state.notes = [];
     state.skills = [];
     state.vault = [];
+    state.offlineQueue = [];
   }
+}
+
+export function persistOfflineQueue() {
+  try {
+    localStorage.setItem(STORAGE_KEYS.offlinePromptQueue, JSON.stringify(state.offlineQueue || []));
+  } catch {}
 }
 
 export function persistLocal(onCountsUpdated) {
@@ -141,5 +193,6 @@ export function persistLocal(onCountsUpdated) {
   localStorage.setItem(STORAGE_KEYS.notes, JSON.stringify(state.notes));
   localStorage.setItem(STORAGE_KEYS.skills, JSON.stringify(state.skills));
   localStorage.setItem(STORAGE_KEYS.vault, JSON.stringify(state.vault));
+  persistOfflineQueue();
   if (typeof onCountsUpdated === "function") onCountsUpdated();
 }

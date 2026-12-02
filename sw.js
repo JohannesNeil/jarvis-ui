@@ -1,4 +1,4 @@
-const CACHE_NAME = "jarvis-pwa-v1";
+const CACHE_NAME = "jarvis-pwa-v2";
 
 const APP_SHELL_ASSETS = [
   "./",
@@ -13,6 +13,8 @@ const APP_SHELL_ASSETS = [
   "./js/state.js",
   "./js/sync.js",
   "./js/ui.js",
+  "./js/hud.js",
+  "./js/voice.js",
   "./js/chat.js",
   "./js/workspace.js",
   "./js/markdown.js",

@@ -21,6 +21,11 @@
   --amber-soft: rgba(245, 158, 11, 0.12);
   --amber-border: rgba(245, 158, 11, 0.28);
 
+  --accent: #f59e0b;
+  --accent-hover: #d97706;
+  --accent-soft: rgba(245, 158, 11, 0.14);
+  --accent-glow: rgba(245, 158, 11, 0.36);
+
   --emerald: #10b981;
   --emerald-soft: rgba(16, 185, 129, 0.12);
   --danger: #ef4444;

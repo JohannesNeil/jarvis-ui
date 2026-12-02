@@ -275,6 +275,53 @@
         </div>
       </div>
 
+      <div class="hud-settings-section">
+        <div class="hud-settings-heading">Personalization &amp; Rebrand</div>
+
+        <div class="hud-field-group">
+          <label for="rebrand-assistant-input" class="hud-field-label">Assistant Name</label>
+          <input id="rebrand-assistant-input" class="login-input" type="text" placeholder="J.A.R.V.I.S." />
+        </div>
+
+        <div class="hud-field-group">
+          <label for="rebrand-callsign-input" class="hud-field-label">Operator Callsign</label>
+          <input id="rebrand-callsign-input" class="login-input" type="text" placeholder="ADMIN" />
+        </div>
+
+        <div class="hud-field-group">
+          <span class="hud-field-label">HUD Accent Theme</span>
+          <div class="accent-preset-grid">
+            <button type="button" class="accent-swatch-btn" data-accent="gold">
+              <span class="accent-swatch-dot" style="background: #f59e0b;"></span>
+              Imperial Gold
+            </button>
+            <button type="button" class="accent-swatch-btn" data-accent="cyan">
+              <span class="accent-swatch-dot" style="background: #38bdf8;"></span>
+              Arc Cyan
+            </button>
+            <button type="button" class="accent-swatch-btn" data-accent="crimson">
+              <span class="accent-swatch-dot" style="background: #ef4444;"></span>
+              Crimson Mark
+            </button>
+            <button type="button" class="accent-swatch-btn" data-accent="emerald">
+              <span class="accent-swatch-dot" style="background: #10b981;"></span>
+              Emerald Matrix
+            </button>
+          </div>
+        </div>
+
+        <label class="hud-toggle-row" for="voice-output-toggle">
+          <div class="hud-toggle-copy">
+            <span class="hud-field-label">Voice Output (TTS)</span>
+            <span class="hud-field-hint">Read completed assistant replies aloud</span>
+          </div>
+          <span class="hud-switch">
+            <input id="voice-output-toggle" type="checkbox" />
+            <span class="hud-switch-slider"></span>
+          </span>
+        </label>
+      </div>
+
       <div class="select-sheet-actions" style="justify-content: flex-end;">
         <button id="server-close-btn" class="sheet-btn" type="button">Cancel</button>
         <button id="server-save-btn" class="sheet-btn primary" type="button">Save Settings</button>
@@ -460,10 +507,24 @@
         </div>
 
         <div class="header-right">
+          <button id="offline-queue-btn" class="offline-queue-btn hidden" type="button" title="Queued offline prompts — click to sync">
+            <span class="offline-queue-dot"></span>
+            <span id="offline-queue-count">0</span> Queued &bull; Sync
+          </button>
           <span id="network-status-pill" class="network-status-pill online" title="Connected to cloud workspace">
             <span class="network-status-dot"></span>
             <span id="network-status-text">Online</span>
           </span>
+          <button id="voice-stop-btn" class="voice-stop-pill hidden" type="button" title="Stop speaking">
+            Stop Voice
+          </button>
+          <button id="voice-toggle-btn" class="subtle-icon-btn voice-toggle-btn" type="button" title="Voice Output (TTS): OFF" aria-pressed="false">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+              <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+              <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+            </svg>
+          </button>
           <button id="sync-now-btn" class="subtle-icon-btn" type="button" title="Cloud Sync Status">
             <span id="sync-dot" class="sync-dot"></span>
           </button>
@@ -513,6 +574,17 @@
         </div>
       </div>
 
+      <!-- COMPACT FLOATING VOICE HUD OVERLAY -->
+      <div id="voice-hud-overlay" class="voice-hud-overlay hidden">
+        <div id="voice-hud-core" class="voice-hud-core idle" data-state="idle">
+          <canvas id="voice-hud-canvas" class="voice-hud-canvas"></canvas>
+        </div>
+        <div class="voice-hud-meta">
+          <span id="voice-hud-state-text" class="voice-hud-state-text">CORE ONLINE</span>
+          <button id="voice-hud-stop-btn" class="voice-hud-stop-btn" type="button">Stop</button>
+        </div>
+      </div>
+
       <!-- COMPACT GEMINI-STYLE PILL COMPOSER -->
       <div class="input-dock">
         <div class="composer-pill">
@@ -544,6 +616,15 @@
               placeholder="Ask J.A.R.V.I.S..."
               data-assistant-placeholder="Ask {name}..."
             ></textarea>
+
+            <button id="mic-btn" class="mic-circle-btn" type="button" title="Voice input (STT)" aria-pressed="false">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path>
+                <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
+                <line x1="12" y1="19" x2="12" y2="23"></line>
+                <line x1="8" y1="23" x2="16" y2="23"></line>
+              </svg>
+            </button>
 
             <button id="send-btn" type="button" title="Send message" disabled>
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">

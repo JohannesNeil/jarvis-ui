@@ -1,4 +1,4 @@
-import { ASSISTANT_NAME, MAX_FILE_CHARS, state, getAuthHeaders, uid } from "./state.js";
+import { ASSISTANT_NAME, MAX_FILE_CHARS, state, getAuthHeaders, uid, persistOfflineQueue } from "./state.js";
 import { escapeHtml, renderMarkdown, typesetMath } from "./markdown.js";
 import {
   $,
@@ -8,8 +8,10 @@ import {
   openConfirmToolModal,
   closeConfirmToolModal,
   setHudState,
-  setHudVoiceLevel
+  setHudVoiceLevel,
+  updateOfflineQueueIndicator
 } from "./ui.js";
+import { speakText } from "./voice.js";
 import {
   saveLocalSnapshot,
   scheduleCloudSync,
@@ -388,7 +390,7 @@ function buildAiMessageElement(msg) {
         `<polygon points="12 2 19 21 12 17 5 21 12 2"></polygon>` +
       `</svg>` +
     `</div>` +
-    `<span>${escapeHtml(ASSISTANT_NAME)}</span>`;
+    `<span class="ai-msg-head-name">${escapeHtml(state.assistantName || ASSISTANT_NAME)}</span>`;
   renderProviderPill(head, msg.meta);
 
   const content = document.createElement("div");
@@ -545,7 +547,7 @@ function buildAiMessageElement(msg) {
   noteBtn.addEventListener("click", () => {
     const snippetTitle =
       (msg.text || "").split("\n")[0].replace(/[#*`$]/g, "").trim().slice(0, 48) ||
-      `${ASSISTANT_NAME} Note`;
+      `${state.assistantName || ASSISTANT_NAME} Note`;
     state.notes.unshift({
       id: uid(),
       title: snippetTitle,
@@ -635,6 +637,13 @@ export function renderActiveChat() {
         bubble.className = "user-bubble";
         bubble.textContent = msg.text;
         row.appendChild(bubble);
+      }
+
+      if (msg.queuedOffline) {
+        const pill = document.createElement("span");
+        pill.className = "offline-queued-pill";
+        pill.textContent = "Queued (Offline)";
+        row.appendChild(pill);
       }
 
       container.appendChild(row);
@@ -1030,7 +1039,7 @@ async function queryLocalOllamaChat(payload, handlers = {}) {
   const messages = [
     {
       role: "system",
-      content: `You are ${ASSISTANT_NAME} — a composed, dry-witted British-butler chief-of-staff and engineering partner. Address the user naturally as "sir". /no_think`
+      content: `You are ${state.assistantName || ASSISTANT_NAME} — a composed, dry-witted British-butler chief-of-staff and engineering partner. Address the user naturally as "sir". /no_think`
     }
   ];
 
@@ -1350,6 +1359,57 @@ export async function sendMessage(overrideText = null) {
     });
   }
 
+  const cleanAttachments = attachments.map((att) => ({
+    type: att.type,
+    name: att.name,
+    mimeType: att.mimeType,
+    data: att.data,
+    fileUri: att.fileUri,
+    content: att.content,
+    slideCount: att.slideCount,
+    slidesText: att.slidesText,
+    slideImages: att.slideImages
+  }));
+
+  const vaultContext = buildVaultContext(text);
+  const workspaceSnapshot = {
+    schedule: state.schedule,
+    todos: state.todos,
+    notes: state.notes.map((n) => ({ title: n.title, tag: n.tag || "Study" })),
+    vaultCatalog: state.vault.map((v) => ({
+      name: v.name,
+      detail: `${v.content.length.toLocaleString()} chars`
+    }))
+  };
+
+  // Offline Prompt Sync Queue: queue prompt when offline & not in Direct Local Mode
+  if (typeof navigator !== "undefined" && !navigator.onLine && !state.directLocalMode) {
+    userMsg.queuedOffline = true;
+    state.offlineQueue.push({
+      id: uid(),
+      convId: conv.id,
+      msgId: userMsg.id,
+      text,
+      attachments: cleanAttachments,
+      vaultContext,
+      workspaceSnapshot,
+      needsTitle,
+      createdAt: Date.now()
+    });
+    conv.updatedAt = Date.now();
+    if (overrideText === null) {
+      inputEl.value = "";
+      autoResizeInput();
+    }
+    setPendingAttachment(null);
+    persistOfflineQueue();
+    updateOfflineQueueIndicator();
+    saveLocalSnapshot();
+    renderConversationList();
+    renderActiveChat();
+    return;
+  }
+
   const pendingMsg = { id: uid(), role: "ai", text: "", pending: true };
   conv.messages.push(pendingMsg);
   conv.updatedAt = Date.now();
@@ -1364,29 +1424,6 @@ export async function sendMessage(overrideText = null) {
   saveLocalSnapshot();
   renderConversationList();
   renderActiveChat();
-
-  const vaultContext = buildVaultContext(text);
-  const workspaceSnapshot = {
-    schedule: state.schedule,
-    todos: state.todos,
-    notes: state.notes.map((n) => ({ title: n.title, tag: n.tag || "Study" })),
-    vaultCatalog: state.vault.map((v) => ({
-      name: v.name,
-      detail: `${v.content.length.toLocaleString()} chars`
-    }))
-  };
-
-  const cleanAttachments = attachments.map((att) => ({
-    type: att.type,
-    name: att.name,
-    mimeType: att.mimeType,
-    data: att.data,
-    fileUri: att.fileUri,
-    content: att.content,
-    slideCount: att.slideCount,
-    slidesText: att.slidesText,
-    slideImages: att.slideImages
-  }));
 
   setHudState("thinking");
   let streamStarted = false;
@@ -1517,6 +1554,10 @@ export async function sendMessage(overrideText = null) {
       renderNotes();
       renderCalendar();
     }
+
+    if (pendingMsg.text) {
+      speakText(pendingMsg.text);
+    }
   } catch (err) {
     if (err.name === "AbortError") {
       pendingMsg.pending = false;
@@ -1603,5 +1644,98 @@ export async function executeConfirmedTool() {
       });
       renderActiveChat();
     }
+  }
+}
+
+let isFlushingOfflinePromptQueue = false;
+
+export async function flushOfflinePromptQueue() {
+  if (typeof navigator !== "undefined" && !navigator.onLine) return false;
+  if (isFlushingOfflinePromptQueue || state.isSending) return false;
+  if (!Array.isArray(state.offlineQueue) || !state.offlineQueue.length) {
+    updateOfflineQueueIndicator();
+    return true;
+  }
+
+  isFlushingOfflinePromptQueue = true;
+  setHudState("thinking");
+
+  try {
+    while (state.offlineQueue.length > 0) {
+      if (typeof navigator !== "undefined" && !navigator.onLine) break;
+      const item = state.offlineQueue[0];
+      let conv = state.conversations.find((c) => c.id === item.convId) || getActiveConversation();
+      if (!conv) {
+        conv = createNewConversation(item.text?.slice(0, 42) || "New chat");
+      }
+
+      const userIdx = conv.messages.findIndex((m) => m.id === item.msgId);
+      const historySlice = userIdx > 0 ? conv.messages.slice(0, userIdx) : conv.messages;
+      const geminiHistory = historySlice
+        .filter((m) => !m.pending && m.text)
+        .slice(-14)
+        .map((m) => ({
+          role: m.role === "ai" ? "model" : "user",
+          parts: [{ text: m.text }]
+        }));
+
+      const data = await queryWorkerChat({
+        message: item.text,
+        history: geminiHistory,
+        attachments: item.attachments || [],
+        attachment: item.attachments?.[0] || null,
+        vaultContext: item.vaultContext || "",
+        workspaceSnapshot: item.workspaceSnapshot || {},
+        needsTitle: Boolean(item.needsTitle)
+      });
+
+      if (userIdx >= 0 && conv.messages[userIdx]) {
+        conv.messages[userIdx].queuedOffline = false;
+      }
+
+      const aiMsg = {
+        id: uid(),
+        role: "ai",
+        text: data.reply || "I didn't receive a valid response, sir.",
+        meta: data.meta || undefined,
+        citations: Array.isArray(data.citations) && data.citations.length ? data.citations : undefined,
+        generatedImage: data.generatedImage || undefined,
+        generatedSvg: data.generatedSvg || undefined
+      };
+
+      if (userIdx >= 0) {
+        conv.messages.splice(userIdx + 1, 0, aiMsg);
+      } else {
+        conv.messages.push(aiMsg);
+      }
+
+      if (data.chatTitle && typeof data.chatTitle === "string") {
+        conv.title = data.chatTitle.trim();
+        conv.hasSmartTitle = true;
+      }
+      conv.updatedAt = Date.now();
+
+      state.offlineQueue.shift();
+      persistOfflineQueue();
+      updateOfflineQueueIndicator();
+      saveLocalSnapshot();
+      renderConversationList();
+      renderActiveChat();
+
+      if (aiMsg.text) {
+        speakText(aiMsg.text);
+      }
+    }
+    return state.offlineQueue.length === 0;
+  } catch (err) {
+    if (err.message === "UNAUTHORIZED" && typeof unauthorizedHandler === "function") {
+      unauthorizedHandler("Session expired. Please sign in with your passcode.");
+    }
+    return false;
+  } finally {
+    isFlushingOfflinePromptQueue = false;
+    setHudState("idle");
+    updateOfflineQueueIndicator();
+    scheduleCloudSync();
   }
 }

@@ -11,6 +11,8 @@ import { extractFilePayload } from "./files.js";
 import {
   $,
   applyAssistantIdentity,
+  applyAccentTheme,
+  updateOfflineQueueIndicator,
   copyToClipboard,
   applyTheme,
   openLeftSidebar,
@@ -49,8 +51,10 @@ import {
   updateSendButtonState,
   setPendingAttachment,
   sendMessage,
-  executeConfirmedTool
+  executeConfirmedTool,
+  flushOfflinePromptQueue
 } from "./chat.js";
+import { initVoiceModule } from "./voice.js";
 
 function renderAllViews() {
   renderConversationList();
@@ -112,13 +116,30 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   loadLocalData();
   applyAssistantIdentity();
+  applyAccentTheme(state.accentTheme);
   applyTheme(state.theme);
+  updateOfflineQueueIndicator();
+  initVoiceModule();
+
+  window.addEventListener("online", () => {
+    flushOfflinePromptQueue();
+  });
+  $("offline-queue-btn")?.addEventListener("click", () => {
+    flushOfflinePromptQueue();
+  });
+  document.querySelectorAll(".accent-swatch-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      applyAccentTheme(btn.dataset.accent);
+    });
+  });
 
   if (hasValidSession()) {
     enterWorkspace();
     const syncResult = await pullCloudWorkspace();
     if (syncResult === "unauthorized") {
       signOutWithReason("Session expired. Please sign in with your passcode.");
+    } else if (navigator.onLine && state.offlineQueue.length > 0) {
+      flushOfflinePromptQueue();
     }
   } else {
     signOutWithReason("");

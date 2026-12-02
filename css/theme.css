@@ -107,13 +107,24 @@
   box-shadow: 0 0 6px var(--amber-soft);
 }
 
-.hud-core.responding .hud-state-badge {
-  border-color: var(--blue-border);
-  color: var(--blue-primary);
+.hud-core.responding .hud-state-badge,
+.hud-core.speaking .hud-state-badge {
+  border-color: var(--accent);
+  color: var(--accent);
 }
-.hud-core.responding .hud-state-indicator {
-  background: var(--blue-primary);
-  box-shadow: 0 0 6px var(--blue-soft);
+.hud-core.responding .hud-state-indicator,
+.hud-core.speaking .hud-state-indicator {
+  background: var(--accent);
+  box-shadow: 0 0 8px var(--accent-glow);
+}
+
+.hud-core.listening .hud-state-badge {
+  border-color: var(--emerald);
+  color: var(--emerald);
+}
+.hud-core.listening .hud-state-indicator {
+  background: var(--emerald);
+  box-shadow: 0 0 8px var(--emerald-soft);
 }
 
 @keyframes hud-rotate-cw {
@@ -1739,11 +1750,231 @@ code[class*="language-"] {
 }
 
 .hud-switch input:checked + .hud-switch-slider {
-  background: rgba(255, 179, 0, 0.28);
-  border-color: #ffb300;
+  background: var(--accent-soft, rgba(255, 179, 0, 0.28));
+  border-color: var(--accent, #ffb300);
 }
 
 .hud-switch input:checked + .hud-switch-slider::before {
   transform: translateX(18px);
-  background: #ffb300;
+  background: var(--accent, #ffb300);
+}
+
+/* =============================================================================
+   BATCH 10 — Voice HUD Overlay, STT Mic, TTS Controls, Offline Queue, Rebrand
+   ============================================================================= */
+
+.brand-mark,
+.brand-mark-sm,
+.model-tag-dot {
+  background: var(--accent) !important;
+  box-shadow: 0 0 8px var(--accent-glow);
+}
+
+.prompt-chip:hover,
+.new-chat-btn:hover,
+.header-pill-btn:hover {
+  border-color: var(--accent);
+}
+
+/* Compact Floating Voice HUD Overlay */
+.voice-hud-overlay {
+  position: fixed;
+  right: 20px;
+  bottom: 92px;
+  z-index: 45;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 16px;
+  background: var(--card-glass-bg);
+  border: 1px solid var(--accent-soft);
+  box-shadow: var(--shadow-float), 0 0 18px var(--accent-soft);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+.voice-hud-core {
+  width: 112px;
+  height: 112px;
+  min-width: 112px;
+  min-height: 112px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: grab;
+  touch-action: none;
+}
+
+.voice-hud-canvas {
+  display: block;
+  width: 112px;
+  height: 112px;
+  pointer-events: none;
+}
+
+.voice-hud-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.voice-hud-state-text {
+  font-family: var(--font-mono, monospace);
+  font-size: 0.64rem;
+  letter-spacing: 0.06em;
+  color: var(--accent);
+}
+
+.voice-hud-stop-btn {
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--danger);
+  background: var(--danger-soft);
+  color: var(--danger);
+  font-size: 0.66rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* Composer Mic Button (STT) */
+.mic-circle-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: all 0.18s ease;
+}
+
+.mic-circle-btn:hover:not(:disabled) {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.mic-circle-btn.is-listening {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  box-shadow: 0 0 0 0 var(--accent-glow);
+  animation: mic-pulse 1.3s infinite ease-out;
+}
+
+.mic-circle-btn.is-unsupported,
+.mic-circle-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+@keyframes mic-pulse {
+  0% { box-shadow: 0 0 0 0 var(--accent-glow); }
+  70% { box-shadow: 0 0 0 8px rgba(245, 158, 11, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0); }
+}
+
+/* Header Voice Controls */
+.voice-toggle-btn.active {
+  color: var(--accent);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-soft);
+}
+
+.voice-stop-pill {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--danger);
+  background: var(--danger-soft);
+  color: var(--danger);
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* Offline Prompt Queue Pill & Header Sync Button */
+.offline-queue-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--amber-border);
+  background: var(--amber-soft);
+  color: var(--amber-primary);
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 0.15s ease, filter 0.15s ease;
+}
+
+.offline-queue-btn:hover {
+  filter: brightness(1.08);
+  transform: translateY(-1px);
+}
+
+.offline-queue-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--amber-primary);
+}
+
+.offline-queued-pill {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-end;
+  margin-top: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--amber-border);
+  background: var(--amber-soft);
+  color: var(--amber-primary);
+  font-size: 0.68rem;
+  font-weight: 600;
+}
+
+/* Personalization & Rebrand Accent Swatches */
+.accent-preset-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.accent-swatch-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-app);
+  color: var(--text-primary);
+  font-size: 0.76rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.accent-swatch-btn:hover {
+  background: var(--bg-surface-hover);
+}
+
+.accent-swatch-btn.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.accent-swatch-dot {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  flex-shrink: 0;
 }

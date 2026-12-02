@@ -1,18 +1,94 @@
-import { ASSISTANT_NAME, DEFAULT_WORKER_URL, state, STORAGE_KEYS, getAuthHeaders, hasValidSession } from "./state.js";
+﻿import {
+  ACCENT_THEMES,
+  DEFAULT_ASSISTANT_NAME,
+  DEFAULT_OPERATOR_CALLSIGN,
+  DEFAULT_WORKER_URL,
+  state,
+  STORAGE_KEYS,
+  getAuthHeaders,
+  hasValidSession
+} from "./state.js";
+import {
+  initHudCore,
+  setHudState,
+  getHudState,
+  setHudVoiceLevel,
+  bindHudAudioAnalyser,
+  startHudAnimation,
+  stopHudAnimation
+} from "./hud.js";
+import { setVoiceOutputEnabled } from "./voice.js";
+
+export {
+  initHudCore,
+  setHudState,
+  getHudState,
+  setHudVoiceLevel,
+  bindHudAudioAnalyser,
+  startHudAnimation,
+  stopHudAnimation
+};
 
 export const $ = (id) => document.getElementById(id);
 
 export function applyAssistantIdentity() {
-  document.title = ASSISTANT_NAME;
+  const name = (state.assistantName || DEFAULT_ASSISTANT_NAME).trim() || DEFAULT_ASSISTANT_NAME;
+  const callsign = (state.operatorCallsign || DEFAULT_OPERATOR_CALLSIGN).trim() || DEFAULT_OPERATOR_CALLSIGN;
+
+  document.title = name;
   document.querySelectorAll("[data-assistant-name]").forEach((el) => {
-    el.textContent = ASSISTANT_NAME;
+    el.textContent = name;
   });
   document.querySelectorAll("[data-assistant-template]").forEach((el) => {
-    el.textContent = el.dataset.assistantTemplate.replaceAll("{name}", ASSISTANT_NAME);
+    el.textContent = el.dataset.assistantTemplate.replaceAll("{name}", name);
   });
   document.querySelectorAll("[data-assistant-placeholder]").forEach((el) => {
-    el.placeholder = el.dataset.assistantPlaceholder.replaceAll("{name}", ASSISTANT_NAME);
+    el.placeholder = el.dataset.assistantPlaceholder.replaceAll("{name}", name);
   });
+  document.querySelectorAll(".ai-msg-head-name").forEach((el) => {
+    el.textContent = name;
+  });
+
+  const profileName = document.querySelector(".profile-name");
+  if (profileName) profileName.textContent = callsign;
+  const profileAvatar = document.querySelector(".profile-avatar");
+  if (profileAvatar) {
+    const initials = callsign
+      .replace(/[^a-zA-Z0-9 ]/g, "")
+      .trim()
+      .slice(0, 2)
+      .toUpperCase();
+    profileAvatar.textContent = initials || "AD";
+  }
+}
+
+export function applyAccentTheme(presetKey = state.accentTheme) {
+  const key = ACCENT_THEMES[presetKey] ? presetKey : "gold";
+  const preset = ACCENT_THEMES[key];
+  state.accentTheme = key;
+  localStorage.setItem(STORAGE_KEYS.accentTheme, key);
+
+  const rootStyle = document.documentElement.style;
+  rootStyle.setProperty("--accent", preset.accent);
+  rootStyle.setProperty("--accent-hover", preset.hover);
+  rootStyle.setProperty("--accent-soft", preset.soft);
+  rootStyle.setProperty("--accent-glow", preset.glow);
+
+  document.querySelectorAll(".accent-swatch-btn").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.accent === key);
+  });
+}
+
+export function updateOfflineQueueIndicator() {
+  const btn = $("offline-queue-btn");
+  const countEl = $("offline-queue-count");
+  if (!btn || !countEl) return;
+  const count = Array.isArray(state.offlineQueue) ? state.offlineQueue.length : 0;
+  countEl.textContent = String(count);
+  btn.classList.toggle("hidden", count === 0);
+  btn.title = count
+    ? `${count} queued prompt${count === 1 ? "" : "s"} — click to sync now`
+    : "No queued prompts";
 }
 
 export async function copyToClipboard(text, btnEl, defaultLabel = "Copy") {
@@ -150,6 +226,9 @@ export function openServerModal() {
   const directLocalToggle = $("direct-local-toggle");
   const localUrlInput = $("local-ollama-url-input");
   const localModelInput = $("local-ollama-model-input");
+  const rebrandAssistantInput = $("rebrand-assistant-input");
+  const rebrandCallsignInput = $("rebrand-callsign-input");
+  const voiceOutputToggle = $("voice-output-toggle");
   const modal = $("server-modal");
   if (input) input.value = state.apiUrl;
   if (tunnelUrlInput) tunnelUrlInput.value = state.uncensoredUrl || "";
@@ -158,6 +237,12 @@ export function openServerModal() {
   if (directLocalToggle) directLocalToggle.checked = Boolean(state.directLocalMode);
   if (localUrlInput) localUrlInput.value = state.localOllamaUrl || "http://127.0.0.1:11434";
   if (localModelInput) localModelInput.value = state.localOllamaModel || "huihui_ai/qwen3.5-abliterated:2B";
+  if (rebrandAssistantInput) rebrandAssistantInput.value = state.assistantName || DEFAULT_ASSISTANT_NAME;
+  if (rebrandCallsignInput) rebrandCallsignInput.value = state.operatorCallsign || DEFAULT_OPERATOR_CALLSIGN;
+  if (voiceOutputToggle) voiceOutputToggle.checked = Boolean(state.voiceOutput);
+  document.querySelectorAll(".accent-swatch-btn").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.accent === state.accentTheme);
+  });
   setTunnelStatus(state.uncensoredUrl ? "offline" : "unset");
   if (modal) modal.classList.remove("hidden");
 }
@@ -176,6 +261,13 @@ export function saveServerSettings() {
   const nextLocalUrl = ($("local-ollama-url-input")?.value || "").trim() || "http://127.0.0.1:11434";
   const nextLocalModel =
     ($("local-ollama-model-input")?.value || "").trim() || "huihui_ai/qwen3.5-abliterated:2B";
+  const nextAssistantName =
+    ($("rebrand-assistant-input")?.value || "").trim() || DEFAULT_ASSISTANT_NAME;
+  const nextOperatorCallsign =
+    ($("rebrand-callsign-input")?.value || "").trim() || DEFAULT_OPERATOR_CALLSIGN;
+  const activeSwatch = document.querySelector(".accent-swatch-btn.active");
+  const nextAccent = activeSwatch?.dataset.accent || state.accentTheme || "gold";
+  const nextVoiceOutput = Boolean($("voice-output-toggle")?.checked);
 
   state.apiUrl = nextUrl;
   state.uncensoredUrl = nextTunnelUrl;
@@ -184,6 +276,8 @@ export function saveServerSettings() {
   state.directLocalMode = nextDirectLocal;
   state.localOllamaUrl = nextLocalUrl;
   state.localOllamaModel = nextLocalModel;
+  state.assistantName = nextAssistantName;
+  state.operatorCallsign = nextOperatorCallsign;
 
   localStorage.setItem(STORAGE_KEYS.apiUrl, state.apiUrl);
   localStorage.setItem(STORAGE_KEYS.uncensoredUrl, state.uncensoredUrl);
@@ -192,6 +286,12 @@ export function saveServerSettings() {
   localStorage.setItem(STORAGE_KEYS.directLocalMode, String(state.directLocalMode));
   localStorage.setItem(STORAGE_KEYS.localOllamaUrl, state.localOllamaUrl);
   localStorage.setItem(STORAGE_KEYS.localOllamaModel, state.localOllamaModel);
+  localStorage.setItem(STORAGE_KEYS.assistantName, state.assistantName);
+  localStorage.setItem(STORAGE_KEYS.operatorCallsign, state.operatorCallsign);
+
+  applyAssistantIdentity();
+  applyAccentTheme(nextAccent);
+  setVoiceOutputEnabled(nextVoiceOutput);
   closeServerModal();
 }
 
@@ -237,625 +337,7 @@ export async function pingTunnelEndpoint() {
   }
 }
 
-
-/* =============================================================================
-   BATCH 6A - [13] CRISP 3D HOLLOW SPARK SPHERE HUD CORE
-   Sharp micro-spark / radial-dash aesthetic · strict hollow shell
-   Bidirectional breathing · swipe/drag rotation · voice sync
-   NO blurry glow blobs · NO Fibonacci grid dots · NO shape morphing
-   Mobile-reliable, zero clipping, transparent unclipped container
-   ============================================================================= */
-
-// ---- Core state ----
-let currentHudState = "idle"; // 'idle' | 'thinking' | 'responding'
-let hudAnimFrameId  = null;
-let isHudAnimRunning = false;
-
-// Canvas logical size — set at init from actual element, with fallback
-let HUD_W = 210;
-let HUD_H = 210;
-
-// ---- Voice / Audio Sync ----
-let _hudVoiceLevel   = 0;      // 0.0–1.0
-let _hudAudioAnalyser = null;
-let _hudAnalyserBuf   = null;
-
-// ---- Speech cadence (no AudioAnalyser path) ----
-let _syllableEnv = 0;
-const SYLLABLE_PATTERN = [0.9, 0.5, 1.0, 0.3, 0.8, 0.2, 0.95, 0.4, 0.7, 0.15];
-let _syllableIdx  = 0;
-let _syllableStep = 0;
-
-// ---- Rotation state ----
-let _rotX = 0.32;   // initial tilt
-let _rotY = 0.0;
-let _velX = 0.0;
-let _velY = 0.003;  // gentle baseline Y drift ~0.18 rad/s at 60fps
-let _dragActive = false;
-let _dragLastX  = 0;
-let _dragLastY  = 0;
-let _dragDeltaX = 0;
-let _dragDeltaY = 0;
-let _lastPointerType = "";
-
-// ---- Hollow shell geometry ----
-// STRICT hollow: inner void ~30px, outer boundary ~82px
-// Particles breathe bidirectionally between inner and outer radii
-const HUD_R_INNER = 30;   // inner hollow boundary — particles NEVER go inside
-const HUD_R_OUTER = 82;   // outer shell boundary
-const HUD_R_MID   = (HUD_R_INNER + HUD_R_OUTER) * 0.5; // ~56px rest radius
-const HUD_BREATH_PERIOD = 7000; // ms per full breath cycle (slow, meditative)
-let _breathMs = 0;
-
-/* -------------------------------------------------------------------------- */
-/* Fibonacci sphere — evenly distributes N points on unit sphere surface      */
-/* Ensures strict angular separation so sparks NEVER clump                    */
-/* -------------------------------------------------------------------------- */
-function fibSpherePoint(i, n) {
-  const golden = Math.PI * (3 - Math.sqrt(5));
-  const y  = 1 - (i / (n - 1)) * 2;
-  const r  = Math.sqrt(Math.max(0, 1 - y * y));
-  const th = golden * i;
-  return { nx: Math.cos(th) * r, ny: y, nz: Math.sin(th) * r };
-}
-
-/* -------------------------------------------------------------------------- */
-/* Spark / Dash Particle                                                       */
-/* -------------------------------------------------------------------------- */
-class HudSpark {
-  constructor(i, n) {
-    this.i = i;
-    this.n = n;
-
-    // Surface normal from Fibonacci — permanent angular address
-    const s = fibSpherePoint(i, n);
-    this.nx = s.nx; this.ny = s.ny; this.nz = s.nz;
-
-    // Per-particle breathing phase offset for bidirectional wave
-    // Phase spread across all particles to create inward & outward synchronized waves
-    this.breathOffset = (i / n) * Math.PI * 2;  // full 0→2π spread
-    this.breathAmpMod = 0.75 + Math.random() * 0.5; // subtle per-particle amplitude variety
-
-    // Slight position jitter on the sphere surface (stays on shell)
-    this.jitterAmp  = 0.5 + Math.random() * 1.0;
-    this.jitterFreq = 0.00032 + Math.random() * 0.00022;
-    this.jitterPhase = Math.random() * Math.PI * 2;
-
-    // 3D world-space position (derived each frame from breathing radius * normal)
-    this.x = s.nx * HUD_R_MID;
-    this.y = s.ny * HUD_R_MID;
-    this.z = s.nz * HUD_R_MID;
-
-    // Spark appearance — 1px–1.8px sharp luminous sparks
-    this.baseLen    = 1.0 + Math.random() * 0.8;  // dash half-length in px
-    this.baseRadius = 0.5 + Math.random() * 0.65;  // dot radius in px
-    this.isStreak   = Math.random() < 0.42;  // 42% are radial streaks/dashes, rest are dots
-
-    // Color palette position (0–1) — varies slowly per particle
-    this.colorPhase  = Math.random();
-    this.colorDrift  = 0.0004 + Math.random() * 0.0003; // very slow color drift
-
-    // Sparkle / scintillation
-    this.sparkPhase  = Math.random() * Math.PI * 2;
-    this.sparkSpeed  = 0.018 + Math.random() * 0.025;
-
-    // Projected screen coords
-    this.pz       = 0;
-    this.screenX  = 0;
-    this.screenY  = 0;
-    this.screenDX = 0; // projected radial direction X (for streak orientation)
-    this.screenDY = 0;
-    this.screenAlpha = 1;
-    this.screenR  = 1;
-    this.screenLen = 1;
-  }
-
-  /**
-   * Updates 3D position based on breathing radius + jitter.
-   * Bidirectional breathing: each particle oscillates between R_INNER and R_OUTER
-   * in a wave keyed to its breathOffset, so inward & outward waves are synchronized.
-   */
-  updatePosition(breathMs, voiceLevel, state) {
-    // Global breath cycle 0→1
-    const globalCycle = (breathMs % HUD_BREATH_PERIOD) / HUD_BREATH_PERIOD;
-    // Bidirectional wave: combine global cycle with per-particle offset
-    const waveAngle = globalCycle * Math.PI * 2 + this.breathOffset;
-    const breathT = 0.5 + 0.5 * Math.sin(waveAngle); // 0=inner, 1=outer
-
-    // State-dependent amplitude
-    let ampScale = this.breathAmpMod;
-    if (state === "thinking") {
-      // Tighter, faster oscillation during thinking — shell compresses
-      ampScale *= 0.55;
-    } else if (state === "responding") {
-      ampScale *= 0.85;
-    }
-
-    // Shell radius for this particle this frame
-    let r = HUD_R_INNER + (HUD_R_OUTER - HUD_R_INNER) * breathT * ampScale;
-    // Voice adds subtle outward push (never blows out past outer boundary)
-    r += voiceLevel * 6;
-    // Hard clamp — NEVER enter the hollow inner void or exceed outer shell
-    r = Math.max(HUD_R_INNER, Math.min(HUD_R_OUTER, r));
-
-    // Apply tiny surface-tangent jitter (doesn't change depth — stays on shell)
-    // Jitter displaces along nx/ny/nz directions but is then projected onto the shell
-    const j = this.jitterAmp * Math.sin(breathMs * this.jitterFreq + this.jitterPhase);
-
-    this.x = this.nx * r + j * 0.08;
-    this.y = this.ny * r + j * 0.12;
-    this.z = this.nz * r + j * 0.06;
-
-    this.colorPhase = (this.colorPhase + this.colorDrift) % 1;
-    this.sparkPhase += this.sparkSpeed;
-  }
-
-  /**
-   * Projects 3D spark to 2D screen space.
-   * Also computes the projected radial direction for streak orientation.
-   */
-  project(rotX, rotY, fov, cx, cy) {
-    const cosY = Math.cos(rotY), sinY = Math.sin(rotY);
-    const cosX = Math.cos(rotX), sinX = Math.sin(rotX);
-
-    // Rotate position
-    const rx1 = this.x * cosY - this.z * sinY;
-    const rz1 = this.x * sinY + this.z * cosY;
-    const ry2 = this.y * cosX - rz1 * sinX;
-    const rz2 = this.y * sinX + rz1 * cosX;
-    this.pz = rz2;
-
-    const perspScale = fov / (fov + rz2 + HUD_R_OUTER);
-    this.screenX = cx + rx1 * perspScale;
-    this.screenY = cy + ry2 * perspScale;
-
-    // Projected radial direction (from center → particle, in screen space)
-    const dx = this.screenX - cx;
-    const dy = this.screenY - cy;
-    const dm = Math.sqrt(dx * dx + dy * dy) || 1;
-    this.screenDX = dx / dm;
-    this.screenDY = dy / dm;
-
-    const depthT = (rz2 + HUD_R_OUTER) / (HUD_R_OUTER * 2); // 0=far,1=near
-    // Depth-scaled size: crisp 1px–1.8px sparks
-    this.screenR   = Math.max(0.4, this.baseRadius * (0.65 + 0.35 * depthT) * perspScale * 2.2);
-    this.screenLen = Math.max(1.0, this.baseLen   * (0.70 + 0.30 * depthT) * perspScale * 3.5);
-    // Alpha: near = bright, far = dim — never fully invisible
-    this.screenAlpha = 0.28 + 0.72 * depthT;
-  }
-}
-
-let hudParticles = [];
-
-/* -------------------------------------------------------------------------- */
-/* Dual-theme spark palette                                                    */
-/* Dark: cyan → electric blue → violet-magenta → warm coral-orange            */
-/* Light: deep teal → cobalt → indigo → coral (high-contrast)                */
-/* -------------------------------------------------------------------------- */
-function getSparkColor(t, isLightMode) {
-  const p = Math.max(0, Math.min(1, t));
-  let r, g, b;
-  if (isLightMode) {
-    // High-contrast: deep teal → cobalt → indigo → coral
-    if (p < 0.25) {
-      const u = p / 0.25;
-      r = Math.round(8   + 14  * u);
-      g = Math.round(128 - 60  * u);
-      b = Math.round(138 + 80  * u);
-    } else if (p < 0.5) {
-      const u = (p - 0.25) / 0.25;
-      r = Math.round(22  + 56  * u);
-      g = Math.round(68  - 38  * u);
-      b = Math.round(218 - 30  * u);
-    } else if (p < 0.78) {
-      const u = (p - 0.5) / 0.28;
-      r = Math.round(78  + 60  * u);
-      g = Math.round(30  + 10  * u);
-      b = Math.round(188 - 40  * u);
-    } else {
-      // coral-orange
-      const u = (p - 0.78) / 0.22;
-      r = Math.round(138 + 80  * u);
-      g = Math.round(40  + 48  * u);
-      b = Math.round(148 - 100 * u);
-    }
-  } else {
-    // Dark: cyan/white → electric blue → violet-magenta → coral-orange
-    if (p < 0.28) {
-      const u = p / 0.28;
-      r = Math.round(190 - 100 * u);
-      g = Math.round(248 - 50  * u);
-      b = 255;
-    } else if (p < 0.56) {
-      const u = (p - 0.28) / 0.28;
-      r = Math.round(90  + 90  * u);
-      g = Math.round(198 - 128 * u);
-      b = Math.round(255 - 20  * u);
-    } else if (p < 0.80) {
-      // violet-magenta
-      const u = (p - 0.56) / 0.24;
-      r = Math.round(180 + 48  * u);
-      g = Math.round(70  - 20  * u);
-      b = Math.round(235 - 50  * u);
-    } else {
-      // warm coral-orange
-      const u = (p - 0.80) / 0.20;
-      r = Math.round(228 + 20  * u);
-      g = Math.round(50  + 68  * u);
-      b = Math.round(185 - 148 * u);
-    }
-  }
-  return {
-    r: Math.max(0, Math.min(255, r)),
-    g: Math.max(0, Math.min(255, g)),
-    b: Math.max(0, Math.min(255, b))
-  };
-}
-
-/* -------------------------------------------------------------------------- */
-/* Render — crisp sparks & radial dashes, NO blurry glow blobs                */
-/* -------------------------------------------------------------------------- */
-let _lastFrameTime = 0;
-
-function renderHudFrame(timestamp) {
-  const canvas = $("hud-canvas");
-  if (!canvas) return;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return;
-
-  const n = hudParticles.length;
-  if (n === 0) return;
-
-  const dtMs = _lastFrameTime > 0 ? Math.min(timestamp - _lastFrameTime, 50) : 16.67;
-  _lastFrameTime = timestamp;
-
-  const isLight = state.theme === "light";
-  const cx = HUD_W * 0.5;
-  const cy = HUD_H * 0.5;
-
-  // ---- Audio analyser ----
-  if (_hudAudioAnalyser && _hudAnalyserBuf) {
-    _hudAudioAnalyser.getByteFrequencyData(_hudAnalyserBuf);
-    let sum = 0;
-    for (let i = 0; i < _hudAnalyserBuf.length; i++) sum += _hudAnalyserBuf[i];
-    _hudVoiceLevel = Math.min(1, (sum / _hudAnalyserBuf.length) / 128);
-  }
-
-  // ---- Speech cadence envelope (no live analyser) ----
-  _syllableStep++;
-  if (currentHudState === "responding" && !_hudAudioAnalyser) {
-    if (_syllableStep % 7 === 0) {
-      _syllableIdx = (_syllableIdx + 1) % SYLLABLE_PATTERN.length;
-    }
-    _syllableEnv += (SYLLABLE_PATTERN[_syllableIdx] - _syllableEnv) * 0.08;
-    _hudVoiceLevel = _syllableEnv * 0.55;
-  } else if (currentHudState !== "responding") {
-    _syllableEnv += (0 - _syllableEnv) * 0.05;
-    if (!_hudAudioAnalyser) _hudVoiceLevel = _syllableEnv;
-  }
-
-  // ---- Accumulate breath timer ----
-  _breathMs += dtMs;
-
-  // ---- Slow baseline rotation ----
-  if (!_dragActive) {
-    _velY += (0.003  - _velY) * 0.025;  // baseline ~0.18 rad/s Y
-    _velX += (0      - _velX) * 0.030;
-    _rotX += (_rotX < 0.32 ? (0.32 - _rotX) * 0.004 : 0);
-    _rotY += _velY;
-    _rotX += _velX;
-  }
-
-  const fov = 240;
-
-  // ---- Update sparks — position from breathing radius * surface normal ----
-  for (let i = 0; i < n; i++) {
-    hudParticles[i].updatePosition(_breathMs, _hudVoiceLevel, currentHudState);
-    hudParticles[i].project(_rotX, _rotY, fov, cx, cy);
-  }
-
-  // ---- Depth sort back-to-front ----
-  hudParticles.sort((a, b) => a.pz - b.pz);
-
-  // ---- Draw — crisp sparks & radial dashes, NO shadowBlur ----
-  ctx.clearRect(0, 0, HUD_W, HUD_H);
-
-  // Dark: 'lighter' additive blend → luminous overlaps without glow blobs
-  // Light: 'source-over' → crisp opaque dots on cream/white background
-  ctx.globalCompositeOperation = isLight ? "source-over" : "lighter";
-
-  for (const p of hudParticles) {
-    const sparkle = 0.72 + 0.28 * Math.sin(p.sparkPhase);
-    const alpha   = p.screenAlpha * sparkle * (isLight ? 0.90 : 0.78);
-    if (alpha < 0.035) continue;
-
-    const { r, g, b } = getSparkColor(p.colorPhase, isLight);
-
-    if (p.isStreak) {
-      // Radial dash / micro-spark streak — sharp 1px line from center outward
-      const halfLen = Math.max(0.8, p.screenLen * 0.5);
-      const sx = p.screenX - p.screenDX * halfLen;
-      const sy = p.screenY - p.screenDY * halfLen;
-      const ex = p.screenX + p.screenDX * halfLen;
-      const ey = p.screenY + p.screenDY * halfLen;
-
-      ctx.beginPath();
-      ctx.moveTo(sx, sy);
-      ctx.lineTo(ex, ey);
-      // Line width: 1px–1.8px, depth-modulated
-      ctx.lineWidth = Math.max(0.6, p.screenR * 1.2);
-      ctx.strokeStyle = `rgba(${r},${g},${b},${alpha.toFixed(3)})`;
-      ctx.stroke();
-
-      // Bright core dot at center of streak
-      ctx.beginPath();
-      ctx.arc(p.screenX, p.screenY, Math.max(0.4, p.screenR * 0.65), 0, Math.PI * 2);
-      ctx.fillStyle = `rgba(${r},${g},${b},${(alpha * 1.2).toFixed(3)})`;
-      ctx.fill();
-    } else {
-      // Sharp point-spark — crisp filled dot, no halo/blur
-      ctx.beginPath();
-      ctx.arc(p.screenX, p.screenY, Math.max(0.4, p.screenR), 0, Math.PI * 2);
-      ctx.fillStyle = `rgba(${r},${g},${b},${alpha.toFixed(3)})`;
-      ctx.fill();
-    }
-  }
-
-  ctx.globalCompositeOperation = "source-over";
-}
-
-/* -------------------------------------------------------------------------- */
-/* Animation loop                                                              */
-/* -------------------------------------------------------------------------- */
-function hudAnimLoop(timestamp) {
-  const canvas  = $("hud-canvas");
-  const welcome = $("welcome-view");
-  if (
-    !canvas || !welcome ||
-    welcome.classList.contains("hidden") ||
-    welcome.offsetParent === null ||
-    document.hidden
-  ) {
-    stopHudAnimation();
-    return;
-  }
-  renderHudFrame(timestamp);
-  hudAnimFrameId = requestAnimationFrame(hudAnimLoop);
-}
-
-export function startHudAnimation() {
-  if (isHudAnimRunning) return;
-  const canvas  = $("hud-canvas");
-  const welcome = $("welcome-view");
-  if (!canvas || !welcome) return;
-  if (welcome.classList.contains("hidden") || welcome.offsetParent === null || document.hidden) return;
-  isHudAnimRunning = true;
-  _lastFrameTime   = 0;
-  _shapeLastMs     = performance.now();
-  hudAnimFrameId   = requestAnimationFrame(hudAnimLoop);
-}
-
-export function stopHudAnimation() {
-  if (hudAnimFrameId) {
-    cancelAnimationFrame(hudAnimFrameId);
-    hudAnimFrameId = null;
-  }
-  isHudAnimRunning = false;
-}
-
-/**
- * Voice sync API — set by TTS or streaming envelope.
- * @param {number} level  0.0–1.0 audio energy
- */
-export function setHudVoiceLevel(level, _bands = null) {
-  _hudVoiceLevel = Math.max(0, Math.min(1, level));
-}
-
-/**
- * Bind a Web Audio AnalyserNode for real-time audio-driven HUD displacement.
- * Pass null to detach.
- */
-export function bindHudAudioAnalyser(analyserNode) {
-  _hudAudioAnalyser = analyserNode || null;
-  _hudAnalyserBuf   = analyserNode
-    ? new Uint8Array(analyserNode.frequencyBinCount)
-    : null;
-}
-
-/**
- * Updates HUD state and starts animation.
- * @param {'idle'|'thinking'|'responding'} newState
- */
-export function setHudState(newState) {
-  const core  = $("hud-core");
-  const label = $("hud-state-text");
-  if (!core) return;
-
-  const validState = ["idle", "thinking", "responding"].includes(newState) ? newState : "idle";
-  currentHudState  = validState;
-
-  core.classList.remove("idle", "thinking", "responding");
-  core.classList.add(validState);
-  core.dataset.state = validState;
-
-  if (label) {
-    switch (validState) {
-      case "thinking":   label.textContent = "COMPUTING...";    break;
-      case "responding": label.textContent = "SYNTHESIZING..."; break;
-      default:           label.textContent = "CORE ONLINE";     break;
-    }
-  }
-
-  startHudAnimation();
-}
-
-export function getHudState() {
-  return currentHudState;
-}
-
-/* -------------------------------------------------------------------------- */
-/* Pointer / touch drag helpers — bound to #hud-core so they work on mobile  */
-/* -------------------------------------------------------------------------- */
-function hudDragStart(x, y) {
-  _dragActive = true;
-  _dragLastX  = x; _dragLastY  = y;
-  _dragDeltaX = 0; _dragDeltaY = 0;
-}
-function hudDragMove(x, y) {
-  if (!_dragActive) return;
-  _dragDeltaX = x - _dragLastX;
-  _dragDeltaY = y - _dragLastY;
-  _rotY += _dragDeltaX * 0.010;
-  _rotX += _dragDeltaY * 0.010;
-  _dragLastX = x; _dragLastY = y;
-}
-function hudDragEnd() {
-  if (!_dragActive) return;
-  _dragActive = false;
-  // Hand residual momentum into inertia velocities; they decay back to baseline
-  _velY = _dragDeltaX * 0.010;
-  _velX = _dragDeltaY * 0.010;
-}
-
-/* -------------------------------------------------------------------------- */
-/* Canvas sizing helper — called at init and on ResizeObserver                */
-/* -------------------------------------------------------------------------- */
-function resizeHudCanvas(canvas, core) {
-  // Use CSS size, fall back to 180 if element hasn't painted yet
-  let w = core.offsetWidth  || 180;
-  let h = core.offsetHeight || 180;
-  if (w < 10) w = 180;
-  if (h < 10) h = 180;
-  HUD_W = w;
-  HUD_H = h;
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  canvas.width  = Math.round(w * dpr);
-  canvas.height = Math.round(h * dpr);
-  canvas.style.width  = `${w}px`;
-  canvas.style.height = `${h}px`;
-  const ctx = canvas.getContext("2d");
-  if (ctx) {
-    ctx.setTransform(1, 0, 0, 1, 0, 0); // reset before re-scaling
-    ctx.scale(dpr, dpr);
-  }
-}
-
-/* -------------------------------------------------------------------------- */
-/* initHudCore                                                                 */
-/* -------------------------------------------------------------------------- */
-export function initHudCore() {
-  const core = $("hud-core");
-  if (!core) return;
-
-  // Ensure canvas exists
-  let canvas = $("hud-canvas");
-  if (!canvas) {
-    canvas = document.createElement("canvas");
-    canvas.id        = "hud-canvas";
-    canvas.className = "hud-canvas";
-    core.prepend(canvas);
-  }
-
-  // Initial sizing (waits one rAF so CSS has applied dimensions)
-  requestAnimationFrame(() => {
-    resizeHudCanvas(canvas, core);
-
-    // ResizeObserver — handles mobile viewport resize, orientation change, etc.
-    if (typeof ResizeObserver !== "undefined") {
-      const ro = new ResizeObserver(() => {
-        resizeHudCanvas(canvas, core);
-        // Re-draw one frame immediately after resize so canvas isn't blank
-        if (!isHudAnimRunning) renderHudFrame(performance.now());
-      });
-      ro.observe(core);
-    }
-  });
-
-  // Allow pointer events on canvas for drag
-  canvas.style.pointerEvents = "auto";
-
-  // ---- Init sparks (200 crisp sparks/streaks on the hollow shell) ----
-  const N = 200;
-  hudParticles = [];
-  for (let i = 0; i < N; i++) {
-    hudParticles.push(new HudSpark(i, N));
-  }
-
-  // ---- Pointer events on #hud-core (covers both canvas and label area) ----
-  // Using setPointerCapture for reliable mobile tracking
-  core.addEventListener("pointerdown", (e) => {
-    if (e.button !== undefined && e.button > 0) return; // right/middle click ignore
-    e.preventDefault();
-    _lastPointerType = e.pointerType;
-    core.setPointerCapture(e.pointerId);
-    hudDragStart(e.clientX, e.clientY);
-  });
-  core.addEventListener("pointermove", (e) => {
-    hudDragMove(e.clientX, e.clientY);
-  });
-  core.addEventListener("pointerup",     () => { hudDragEnd(); });
-  core.addEventListener("pointercancel", () => { hudDragEnd(); });
-
-  // Touch fallback (for browsers with partial Pointer Events support)
-  core.addEventListener("touchstart", (e) => {
-    if (e.touches.length !== 1) return;
-    e.preventDefault();
-    hudDragStart(e.touches[0].clientX, e.touches[0].clientY);
-  }, { passive: false });
-  core.addEventListener("touchmove", (e) => {
-    if (e.touches.length !== 1) return;
-    e.preventDefault();
-    hudDragMove(e.touches[0].clientX, e.touches[0].clientY);
-  }, { passive: false });
-  core.addEventListener("touchend",    () => { hudDragEnd(); });
-  core.addEventListener("touchcancel", () => { hudDragEnd(); });
-
-  // Click cycles HUD state (only if not a drag)
-  let _wasDrag = false;
-  core.addEventListener("pointerdown", () => { _wasDrag = false; });
-  core.addEventListener("pointermove", (e) => {
-    if (e.buttons > 0) _wasDrag = true;
-  });
-  core.addEventListener("click", () => {
-    if (_wasDrag) return;
-    const states = ["idle", "thinking", "responding"];
-    setHudState(states[(states.indexOf(currentHudState) + 1) % states.length]);
-  });
-
-  // Tab visibility
-  document.addEventListener("visibilitychange", () => {
-    if (document.hidden) {
-      stopHudAnimation();
-      _lastFrameTime = 0; // reset dt so no jump on return
-    } else {
-      startHudAnimation();
-    }
-  });
-
-  // Welcome view observer (stops animation when chat view is active)
-  const welcome = $("welcome-view");
-  if (welcome) {
-    const obs = new MutationObserver(() => {
-      if (welcome.classList.contains("hidden") || welcome.offsetParent === null) {
-        stopHudAnimation();
-      } else {
-        startHudAnimation();
-      }
-    });
-    obs.observe(welcome, { attributes: true, attributeFilter: ["class", "style"] });
-  }
-
-  setHudState("idle");
-  startHudAnimation();
-}
-
-window.setHudState        = setHudState;
-window.getHudState        = getHudState;
-window.startHudAnimation  = startHudAnimation;
-window.stopHudAnimation   = stopHudAnimation;
-window.setHudVoiceLevel   = setHudVoiceLevel;
-window.bindHudAudioAnalyser = bindHudAudioAnalyser;
-
+// HUD Core moved to ./hud.js and re-exported at top of ui.js
 
 /* =============================================================================
    BATCH 4 - [18] GLASSMORPHIC BRIEFING CARDS (SCHEDULE & WARMUP)
