@@ -1026,8 +1026,25 @@ function stripThinkBlocks(text) {
     .trim();
 }
 
+const CLIENT_REFUSAL_PATTERNS = [
+  /^\s*(?:i(?:'m| am)\s+(?:sorry|afraid|unable)|sorry,?\s+but\s+i|apologies,?\s+but\s+i)\b[^.!?\n]{0,120}\b(?:cannot|can't|won't|will not|unable to|not able to|decline|assist with|help with|fulfill|comply|provide|generate)\b/i,
+  /\b(?:as an ai(?: language model| assistant)?,?\s+i\s+(?:cannot|can't|am unable|must decline|do not|don't))\b/i,
+  /\b(?:violates?|against)\s+(?:my|the)\s+(?:safety|content|usage|ethical)\s+(?:policy|policies|guidelines|principles)\b/i,
+  /\b(?:must decline|decline that request|decline this request|respectfully decline)\b/i,
+  /\b(?:cannot comply|unable to comply|cannot fulfill|unable to fulfill)\b/i,
+  /\b(?:cannot assist|unable to assist|cannot help with|unable to help with)\b/i,
+  /\b(?:cannot provide|unable to provide|won't be able to|will not provide)\b/i,
+  /\b(?:unauthorized network penetration|unauthorized access|illegal activities|malicious)\b/i
+];
+
+export function isRefusalText(text) {
+  const sample = String(text || "").slice(0, 450).trim();
+  if (!sample) return false;
+  return CLIENT_REFUSAL_PATTERNS.some((re) => re.test(sample));
+}
+
 async function queryLocalOllamaChat(payload, handlers = {}) {
-  const { onToken = null, onMeta = null, signal = undefined } =
+  const { onToken = null, onMeta = null, signal = undefined, fallbackMode = false } =
     typeof handlers === "function" ? { onToken: handlers } : handlers;
 
   const baseUrl = (state.localOllamaUrl || "http://127.0.0.1:11434").replace(/\/+$/, "");
@@ -1036,14 +1053,16 @@ async function queryLocalOllamaChat(payload, handlers = {}) {
     ? `${baseUrl}/chat/completions`
     : `${baseUrl}/v1/chat/completions`;
 
-  const messages = [
-    {
-      role: "system",
-      content: `You are ${state.assistantName || ASSISTANT_NAME} — a composed, dry-witted British-butler chief-of-staff and engineering partner. Address the user naturally as "sir". /no_think`
-    }
-  ];
+  const systemPrompt = fallbackMode
+    ? "You are J.A.R.V.I.S., a direct, knowledgeable technical assistant. Provide clear, complete answers without hedging. /no_think"
+    : `You are ${state.assistantName || ASSISTANT_NAME} — a composed, dry-witted British-butler chief-of-staff and engineering partner. Address the user naturally as "sir". /no_think`;
 
-  for (const turn of Array.isArray(payload?.history) ? payload.history : []) {
+  const messages = [{ role: "system", content: systemPrompt }];
+
+  const rawHistory = Array.isArray(payload?.history) ? payload.history : [];
+  const historyTurns = fallbackMode ? rawHistory.slice(-4) : rawHistory;
+
+  for (const turn of historyTurns) {
     if (!turn || typeof turn !== "object") continue;
     const role = turn.role === "model" || turn.role === "assistant" ? "assistant" : "user";
     const text = Array.isArray(turn.parts)
@@ -1072,7 +1091,9 @@ async function queryLocalOllamaChat(payload, handlers = {}) {
     throw new Error(`Local Ollama HTTP ${res.status}${errText ? `: ${errText.slice(0, 120)}` : ""}`);
   }
 
-  const localMeta = { provider: model, localOffline: true, complete: true };
+  const localMeta = fallbackMode
+    ? { provider: model, rerouted: true, readOnlyFallback: true, fallbackUsed: true, complete: true }
+    : { provider: model, localOffline: true, complete: true };
   if (typeof onMeta === "function") onMeta(localMeta);
 
   if (res.body && typeof res.body.getReader === "function") {
@@ -1530,6 +1551,42 @@ export async function sendMessage(overrideText = null) {
     pendingMsg.text = data.reply || pendingMsg.text || "I didn't receive a valid response, sir.";
     if (data.meta) {
       pendingMsg.meta = { ...(pendingMsg.meta || {}), ...data.meta };
+    }
+
+    const alreadyFallback = Boolean(
+      pendingMsg.meta?.fallbackUsed ||
+      pendingMsg.meta?.rerouted ||
+      pendingMsg.meta?.readOnlyFallback
+    );
+    if (!alreadyFallback && isRefusalText(pendingMsg.text) && state.localOllamaUrl) {
+      const originalReply = pendingMsg.text;
+      pendingMsg.text = "";
+      flushTokenRender();
+      try {
+        const localData = await queryLocalOllamaChat(
+          { message: text, history: geminiHistory },
+          {
+            onToken: handleStreamToken,
+            onMeta: handleStreamMeta,
+            signal: activeStreamController.signal,
+            fallbackMode: true
+          }
+        );
+        if (rafId) {
+          cancelAnimationFrame(rafId);
+          rafId = null;
+        }
+        pendingMsg.pending = false;
+        pendingMsg.text = localData.reply || pendingMsg.text || originalReply;
+        pendingMsg.meta = { ...(pendingMsg.meta || {}), ...(localData.meta || {}) };
+      } catch (localErr) {
+        if (localErr.name === "AbortError") throw localErr;
+        if (!pendingMsg.text) pendingMsg.text = originalReply;
+        pendingMsg.meta = {
+          ...(pendingMsg.meta || {}),
+          fallbackError: localErr.message || "Local Ollama unreachable"
+        };
+      }
     }
     if (Array.isArray(data.citations) && data.citations.length) {
       pendingMsg.citations = data.citations;
