@@ -1,4 +1,4 @@
-const CACHE_NAME = "jarvis-pwa-v7";
+const CACHE_NAME = "jarvis-pwa-v8";
 
 const APP_SHELL_ASSETS = [
   "./",
@@ -69,6 +69,7 @@ function isApiRequest(request) {
     url.pathname.startsWith("/vault") ||
     url.pathname.startsWith("/sync") ||
     url.pathname.startsWith("/diagnostics") ||
+    url.pathname.startsWith("/transcribe") ||
     url.pathname.startsWith("/media") ||
     url.pathname.startsWith("/upload") ||
     url.pathname.startsWith("/confirm-tool")

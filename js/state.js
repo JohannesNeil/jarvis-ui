@@ -4,6 +4,7 @@ export const DEFAULT_OPERATOR_CALLSIGN = "ADMIN";
 export const DEFAULT_WORKER_URL = "https://jarvis-brain.hydroflouride4.workers.dev";
 export const DEFAULT_LOCAL_OLLAMA_URL = "http://127.0.0.1:11434";
 export const DEFAULT_LOCAL_OLLAMA_MODEL = "huihui_ai/qwen3.5-abliterated:2B";
+export const DEFAULT_SPEECH_RATE = 1.1;
 export const MAX_FILE_CHARS = 180000;
 
 export const ACCENT_THEMES = {
@@ -88,6 +89,7 @@ export const STORAGE_KEYS = {
   accentTheme: "jarvis_accent_theme_v1",
   voiceOutput: "jarvis_voice_output_v1",
   voiceUri: "jarvis_voice_uri_v1",
+  speechRate: "jarvis_speech_rate_v1",
   uncensoredUrl: "jarvis_uncensored_url",
   uncensoredModel: "jarvis_uncensored_model",
   strictGrounding: "jarvis_strict_grounding",
@@ -161,6 +163,14 @@ function resolveInitialLocalOllamaUrl() {
   return clean;
 }
 
+function resolveInitialSpeechRate() {
+  const raw = Number(localStorage.getItem(STORAGE_KEYS.speechRate));
+  if (!Number.isFinite(raw) || raw < 0.8 || raw > 1.4) {
+    return DEFAULT_SPEECH_RATE;
+  }
+  return Math.round(raw * 100) / 100;
+}
+
 function resolveInitialApiUrl() {
   const saved = (localStorage.getItem(STORAGE_KEYS.apiUrl) || "").trim();
   if (!saved || saved.includes("dash.cloudflare.com")) {
@@ -183,6 +193,7 @@ export const state = {
     : "blue",
   voiceOutput: localStorage.getItem(STORAGE_KEYS.voiceOutput) === "true",
   voiceUri: (localStorage.getItem(STORAGE_KEYS.voiceUri) || "").trim(),
+  speechRate: resolveInitialSpeechRate(),
   uncensoredUrl: (localStorage.getItem(STORAGE_KEYS.uncensoredUrl) || "").trim(),
   uncensoredModel: (localStorage.getItem(STORAGE_KEYS.uncensoredModel) || "").trim(),
   strictGrounding: localStorage.getItem(STORAGE_KEYS.strictGrounding) !== "false",

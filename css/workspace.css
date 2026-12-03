@@ -149,8 +149,9 @@
   gap: 12px;
 }
 
-.dialog-card-foot {
-  padding: 12px 20px 16px;
+.dialog-card-foot,
+.modal-footer {
+  padding: 12px 20px 18px;
   border-top: 1px solid var(--border-hairline);
   flex-shrink: 0;
   background: var(--bg-surface);

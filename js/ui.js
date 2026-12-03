@@ -3,6 +3,7 @@
   DEFAULT_ASSISTANT_NAME,
   DEFAULT_LOCAL_OLLAMA_MODEL,
   DEFAULT_OPERATOR_CALLSIGN,
+  DEFAULT_SPEECH_RATE,
   DEFAULT_WORKER_URL,
   state,
   STORAGE_KEYS,
@@ -526,6 +527,12 @@ export function closeDiagnosticsModal() {
   if (modal) modal.classList.add("hidden");
 }
 
+function formatSpeechRateLabel(val) {
+  const num = Number(val);
+  if (!Number.isFinite(num)) return `${DEFAULT_SPEECH_RATE}x`;
+  return `${Number(num.toFixed(2))}x`;
+}
+
 export function openServerModal() {
   const input = $("server-url-input");
   const tunnelUrlInput = $("tunnel-url-input");
@@ -538,6 +545,8 @@ export function openServerModal() {
   const rebrandAssistantInput = $("rebrand-assistant-input");
   const rebrandCallsignInput = $("rebrand-callsign-input");
   const voiceOutputToggle = $("voice-output-toggle");
+  const speechRateInput = $("speech-rate-input");
+  const speechRateValue = $("speech-rate-value");
   const modal = $("server-modal");
   if (input) input.value = state.apiUrl;
   if (tunnelUrlInput) tunnelUrlInput.value = state.uncensoredUrl || "";
@@ -551,6 +560,18 @@ export function openServerModal() {
   if (rebrandAssistantInput) rebrandAssistantInput.value = state.assistantName || DEFAULT_ASSISTANT_NAME;
   if (rebrandCallsignInput) rebrandCallsignInput.value = state.operatorCallsign || DEFAULT_OPERATOR_CALLSIGN;
   if (voiceOutputToggle) voiceOutputToggle.checked = Boolean(state.voiceOutput);
+  if (speechRateInput) {
+    const rate = Number.isFinite(Number(state.speechRate)) ? Number(state.speechRate) : DEFAULT_SPEECH_RATE;
+    speechRateInput.value = String(rate);
+    if (speechRateValue) speechRateValue.textContent = formatSpeechRateLabel(rate);
+    if (!speechRateInput.dataset.bound) {
+      speechRateInput.dataset.bound = "true";
+      speechRateInput.addEventListener("input", () => {
+        const cur = Number(speechRateInput.value) || DEFAULT_SPEECH_RATE;
+        if (speechRateValue) speechRateValue.textContent = formatSpeechRateLabel(cur);
+      });
+    }
+  }
   populateVoiceSelect(state.voiceUri);
   document.querySelectorAll(".accent-swatch-btn").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.accent === state.accentTheme);
@@ -587,6 +608,11 @@ export function saveServerSettings() {
   const nextAccent = activeSwatch?.dataset.accent || state.accentTheme || "blue";
   const nextVoiceOutput = Boolean($("voice-output-toggle")?.checked);
   const nextVoiceUri = ($("voice-select")?.value || "").trim();
+  const rawRate = Number($("speech-rate-input")?.value);
+  const nextSpeechRate =
+    Number.isFinite(rawRate) && rawRate >= 0.8 && rawRate <= 1.4
+      ? Math.round(rawRate * 100) / 100
+      : DEFAULT_SPEECH_RATE;
 
   const localUrlInput = $("local-ollama-url-input");
   if (localUrlInput) localUrlInput.value = nextLocalUrl;
@@ -602,6 +628,7 @@ export function saveServerSettings() {
   state.syncPassphrase = nextSyncPassphrase;
   state.assistantName = nextAssistantName;
   state.operatorCallsign = nextOperatorCallsign;
+  state.speechRate = nextSpeechRate;
 
   localStorage.setItem(STORAGE_KEYS.apiUrl, state.apiUrl);
   localStorage.setItem(STORAGE_KEYS.uncensoredUrl, state.uncensoredUrl);
@@ -613,6 +640,7 @@ export function saveServerSettings() {
   localStorage.setItem(STORAGE_KEYS.syncPassphrase, state.syncPassphrase);
   localStorage.setItem(STORAGE_KEYS.assistantName, state.assistantName);
   localStorage.setItem(STORAGE_KEYS.operatorCallsign, state.operatorCallsign);
+  localStorage.setItem(STORAGE_KEYS.speechRate, String(state.speechRate));
 
   setSelectedVoiceUri(nextVoiceUri);
   applyAssistantIdentity();

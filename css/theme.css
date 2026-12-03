@@ -1804,9 +1804,18 @@ code[class*="language-"] {
    ============================================================================= */
 
 .brand-mark,
-.brand-mark-sm {
-  background: var(--accent) !important;
-  color: var(--on-accent, #ffffff) !important;
+.brand-mark-sm,
+.brand-emblem,
+#header-emblem-btn .brand-mark-sm,
+#sidebar-emblem-btn .brand-mark-sm {
+  background: linear-gradient(135deg, #FBBF24, #D97706) !important;
+  color: #FFFFFF !important;
+}
+
+.speech-rate-slider {
+  width: 100%;
+  accent-color: var(--accent);
+  cursor: pointer;
 }
 
 .prompt-chip:hover,
@@ -1888,7 +1897,16 @@ code[class*="language-"] {
   -webkit-touch-callout: none;
   -webkit-user-select: none;
   user-select: none;
+  touch-action: none;
   transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+
+#mic-btn,
+#live-comms-btn {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 
 .live-comms-btn:hover:not(:disabled) {
@@ -2095,6 +2113,46 @@ code[class*="language-"] {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+.voice-hud-meter {
+  width: 56px;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--bg-surface-hover);
+  border: 1px solid var(--border-hairline);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.voice-hud-rms-fill {
+  width: 0%;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent);
+  transition: width 0.06s linear;
+}
+
+.voice-status-pill {
+  gap: 8px;
+}
+
+.voice-pill-meter {
+  display: inline-flex;
+  align-items: center;
+  width: 44px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--bg-surface-hover);
+  overflow: hidden;
+}
+
+.voice-pill-meter-fill {
+  width: 0%;
+  height: 100%;
+  background: var(--accent);
+  border-radius: 999px;
+  transition: width 0.06s linear;
 }
 
 .voice-hud-state-text {
@@ -2366,8 +2424,10 @@ code[class*="language-"] {
   .task-detail-body {
     padding: 14px 16px;
   }
-  .dialog-card-foot {
-    padding: 10px 16px 14px;
+  .dialog-card-foot,
+  .modal-footer {
+    padding: 12px 20px 18px;
+    flex-shrink: 0;
   }
   .tunnel-input-row,
   .voice-select-row {

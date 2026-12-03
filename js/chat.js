@@ -1175,6 +1175,8 @@ async function queryLocalOllamaChat(payload, handlers = {}) {
         model,
         messages,
         reasoning_effort: "none",
+        keep_alive: "15m",
+        max_tokens: state.liveComms ? 320 : 800,
         stream: true
       }),
       signal
@@ -1556,6 +1558,7 @@ export async function sendMessage(overrideText = null) {
 
   if (overrideText === null) {
     inputEl.value = "";
+    inputEl.style.height = "auto";
     autoResizeInput();
   }
   setPendingAttachment(null);
@@ -1814,6 +1817,7 @@ export async function sendMessage(overrideText = null) {
     scheduleCloudSync();
     renderConversationList();
     renderActiveChat();
+    document.dispatchEvent(new CustomEvent("jarvis:turn-complete"));
   }
 }
 

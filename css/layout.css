@@ -31,11 +31,11 @@
   width: 30px;
   height: 30px;
   border-radius: 9px;
-  background: var(--accent);
+  background: linear-gradient(135deg, #FBBF24, #D97706);
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--on-accent, #ffffff);
+  color: #FFFFFF;
   position: relative;
   flex-shrink: 0;
 }
@@ -175,15 +175,16 @@
   letter-spacing: -0.01em;
 }
 
-.brand-mark-sm {
+.brand-mark-sm,
+.brand-emblem {
   width: 24px;
   height: 24px;
   border-radius: 7px;
-  background: var(--accent);
+  background: linear-gradient(135deg, #FBBF24, #D97706);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: var(--on-accent, #ffffff);
+  color: #FFFFFF;
   position: relative;
   flex-shrink: 0;
 }
