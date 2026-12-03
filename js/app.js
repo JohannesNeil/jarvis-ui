@@ -54,7 +54,7 @@ import {
   executeConfirmedTool,
   flushOfflinePromptQueue
 } from "./chat.js";
-import { initVoiceModule } from "./voice.js";
+import { initVoiceModule, testJarvisVoice } from "./voice.js";
 
 function renderAllViews() {
   renderConversationList();
@@ -219,8 +219,15 @@ document.addEventListener("DOMContentLoaded", async () => {
   $("open-server-btn").addEventListener("click", openServerModal);
   $("open-server-from-login").addEventListener("click", openServerModal);
   $("server-close-btn").addEventListener("click", closeServerModal);
+  $("server-x-btn")?.addEventListener("click", closeServerModal);
+  $("server-modal")?.addEventListener("click", (e) => {
+    if (e.target === $("server-modal")) closeServerModal();
+  });
   $("server-save-btn").addEventListener("click", saveServerSettings);
   $("tunnel-ping-btn")?.addEventListener("click", pingTunnelEndpoint);
+  $("test-voice-btn")?.addEventListener("click", () => {
+    testJarvisVoice($("voice-select")?.value ?? state.voiceUri);
+  });
 
   /* Select Text Sheet */
   $("select-close-btn").addEventListener("click", closeSelectTextModal);

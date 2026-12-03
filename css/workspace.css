@@ -29,7 +29,8 @@
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  padding: 12px;
+  padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  overflow: hidden;
 }
 
 .modal-backdrop.centered {
@@ -38,8 +39,8 @@
 
 .select-sheet {
   width: 100%;
-  max-width: 680px;
-  max-height: 82dvh;
+  max-width: min(680px, 100%);
+  max-height: min(86dvh, calc(100dvh - 24px));
   background: var(--bg-surface);
   border: 1px solid var(--border-strong);
   border-radius: 20px;
@@ -114,15 +115,45 @@
 
 .dialog-card {
   width: 100%;
-  max-width: 400px;
+  max-width: min(400px, 100%);
+  max-height: calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
   background: var(--bg-surface);
   border: 1px solid var(--border-strong);
   border-radius: 18px;
-  padding: 20px;
+  padding: 0;
   box-shadow: var(--shadow-float);
   display: flex;
   flex-direction: column;
+  overflow: hidden;
+}
+
+.dialog-card-head {
+  padding: 16px 20px 12px;
+  border-bottom: 1px solid var(--border-hairline);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.dialog-card-body {
+  padding: 16px 20px;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  display: flex;
+  flex-direction: column;
   gap: 12px;
+}
+
+.dialog-card-foot {
+  padding: 12px 20px 16px;
+  border-top: 1px solid var(--border-hairline);
+  flex-shrink: 0;
+  background: var(--bg-surface);
 }
 
 .dialog-card h2 {
@@ -170,11 +201,13 @@
   align-items: center;
   gap: 2px;
   height: 100%;
+  min-width: 0;
+  overflow-x: auto;
 }
 
 .hub-tab {
   height: 100%;
-  padding: 0 10px;
+  padding: 0 8px;
   background: transparent;
   border: none;
   border-bottom: 2px solid transparent;
@@ -182,6 +215,7 @@
   font-family: inherit;
   font-size: 0.8rem;
   font-weight: 500;
+  white-space: nowrap;
   cursor: pointer;
 }
 
@@ -221,10 +255,11 @@
   gap: 8px;
 }
 
-.hub-row { display: flex; gap: 6px; }
+.hub-row { display: flex; gap: 6px; min-width: 0; }
 
 .hub-input, .hub-select, .hub-textarea {
   width: 100%;
+  min-width: 0;
   background: var(--bg-app);
   border: 1px solid var(--border-hairline);
   border-radius: 8px;

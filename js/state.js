@@ -2,6 +2,8 @@ export const DEFAULT_ASSISTANT_NAME = "J.A.R.V.I.S.";
 export const ASSISTANT_NAME = DEFAULT_ASSISTANT_NAME;
 export const DEFAULT_OPERATOR_CALLSIGN = "ADMIN";
 export const DEFAULT_WORKER_URL = "https://jarvis-brain.hydroflouride4.workers.dev";
+export const DEFAULT_LOCAL_OLLAMA_URL = "http://127.0.0.1:11434";
+export const DEFAULT_LOCAL_OLLAMA_MODEL = "huihui_ai/qwen3.5-abliterated:2B";
 export const MAX_FILE_CHARS = 180000;
 
 export const ACCENT_THEMES = {
@@ -45,6 +47,7 @@ export const STORAGE_KEYS = {
   operatorCallsign: "jarvis_operator_callsign_v1",
   accentTheme: "jarvis_accent_theme_v1",
   voiceOutput: "jarvis_voice_output_v1",
+  voiceUri: "jarvis_voice_uri_v1",
   uncensoredUrl: "jarvis_uncensored_url",
   uncensoredModel: "jarvis_uncensored_model",
   strictGrounding: "jarvis_strict_grounding",
@@ -66,6 +69,55 @@ export const STORAGE_KEYS = {
 localStorage.removeItem("jarvis_passcode");
 localStorage.removeItem("jarvis_auth_token");
 
+export function sanitizeLocalOllamaUrl(rawUrl) {
+  if (typeof rawUrl !== "string") return "";
+  let text = rawUrl.trim();
+  if (!text) return "";
+
+  // Extract URL from full Markdown links like [label](http://127.0.0.1:11434)
+  const fullMdMatch = text.match(/\[[^\]]*\]\(([^)]+)\)/);
+  if (fullMdMatch && fullMdMatch[1]) {
+    text = fullMdMatch[1].trim();
+  } else {
+    // Handle partial Markdown link fragments such as "](http://127.0.0.1:11434)" or "[http://..."
+    const httpMatch = text.match(/https?:\/\/[^\s)\]"'<>`]+/i);
+    if (httpMatch && httpMatch[0]) {
+      text = httpMatch[0];
+    } else {
+      text = text.replace(/^[\s\]\[()<>"'`]+/, "").replace(/[\s\]\[()<>"'`]+$/, "");
+    }
+  }
+
+  text = text.trim().replace(/^["'`<]+|["'`>]+$/g, "").trim();
+  if (!text) return "";
+
+  if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(text)) {
+    text = `http://${text}`;
+  }
+
+  try {
+    const parsed = new URL(text);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return "";
+    let cleanPath = parsed.pathname.replace(/\/+$/, "");
+    cleanPath = cleanPath.replace(/\/v1\/chat\/completions$/i, "");
+    return `${parsed.origin}${cleanPath}`.replace(/\/+$/, "");
+  } catch {
+    return "";
+  }
+}
+
+function resolveInitialLocalOllamaUrl() {
+  const saved = localStorage.getItem(STORAGE_KEYS.localOllamaUrl);
+  if (saved === null) {
+    return DEFAULT_LOCAL_OLLAMA_URL;
+  }
+  const clean = sanitizeLocalOllamaUrl(saved);
+  if (clean !== saved) {
+    localStorage.setItem(STORAGE_KEYS.localOllamaUrl, clean);
+  }
+  return clean;
+}
+
 function resolveInitialApiUrl() {
   const saved = (localStorage.getItem(STORAGE_KEYS.apiUrl) || "").trim();
   if (!saved || saved.includes("dash.cloudflare.com")) {
@@ -85,13 +137,14 @@ export const state = {
   operatorCallsign: (localStorage.getItem(STORAGE_KEYS.operatorCallsign) || DEFAULT_OPERATOR_CALLSIGN).trim() || DEFAULT_OPERATOR_CALLSIGN,
   accentTheme: localStorage.getItem(STORAGE_KEYS.accentTheme) || "gold",
   voiceOutput: localStorage.getItem(STORAGE_KEYS.voiceOutput) === "true",
+  voiceUri: (localStorage.getItem(STORAGE_KEYS.voiceUri) || "").trim(),
   uncensoredUrl: (localStorage.getItem(STORAGE_KEYS.uncensoredUrl) || "").trim(),
   uncensoredModel: (localStorage.getItem(STORAGE_KEYS.uncensoredModel) || "").trim(),
   strictGrounding: localStorage.getItem(STORAGE_KEYS.strictGrounding) !== "false",
   directLocalMode: localStorage.getItem(STORAGE_KEYS.directLocalMode) === "true",
-  localOllamaUrl: (localStorage.getItem(STORAGE_KEYS.localOllamaUrl) || "http://127.0.0.1:11434").trim(),
+  localOllamaUrl: resolveInitialLocalOllamaUrl(),
   localOllamaModel: (
-    localStorage.getItem(STORAGE_KEYS.localOllamaModel) || "huihui_ai/qwen3.5-abliterated:2B"
+    localStorage.getItem(STORAGE_KEYS.localOllamaModel) || DEFAULT_LOCAL_OLLAMA_MODEL
   ).trim(),
   conversations: [],
   activeConvId: localStorage.getItem(STORAGE_KEYS.activeConvId) || "",

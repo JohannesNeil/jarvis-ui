@@ -1,4 +1,13 @@
-import { ASSISTANT_NAME, MAX_FILE_CHARS, state, getAuthHeaders, uid, persistOfflineQueue } from "./state.js";
+import {
+  ASSISTANT_NAME,
+  DEFAULT_LOCAL_OLLAMA_MODEL,
+  MAX_FILE_CHARS,
+  state,
+  getAuthHeaders,
+  uid,
+  persistOfflineQueue,
+  sanitizeLocalOllamaUrl
+} from "./state.js";
 import { escapeHtml, renderMarkdown, typesetMath } from "./markdown.js";
 import {
   $,
@@ -11,7 +20,7 @@ import {
   setHudVoiceLevel,
   updateOfflineQueueIndicator
 } from "./ui.js";
-import { speakText } from "./voice.js";
+import { speakText, unlockSpeechSynthesis } from "./voice.js";
 import {
   saveLocalSnapshot,
   scheduleCloudSync,
@@ -1043,24 +1052,107 @@ export function isRefusalText(text) {
   return CLIENT_REFUSAL_PATTERNS.some((re) => re.test(sample));
 }
 
+function getTargetAddressSpaceCandidates(endpointUrl) {
+  try {
+    const host = new URL(endpointUrl).hostname.toLowerCase();
+    if (
+      host === "127.0.0.1" ||
+      host === "localhost" ||
+      host === "::1" ||
+      host === "[::1]" ||
+      host === "0.0.0.0" ||
+      host.endsWith(".localhost")
+    ) {
+      return ["loopback", "local"];
+    }
+    if (
+      /^10\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(host) ||
+      /^192\.168\.\d{1,3}\.\d{1,3}$/.test(host) ||
+      /^172\.(1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}$/.test(host) ||
+      host.endsWith(".local")
+    ) {
+      return ["local", "private"];
+    }
+  } catch {}
+  return [];
+}
+
+function buildLocalOllamaError(err, endpoint, model) {
+  if (err?.name === "AbortError") return err;
+  const rawMsg = String(err?.message || err || "");
+  if (err?.httpStatus) {
+    const wrapped = new Error(
+      err.httpStatus === 404
+        ? `Local Ollama model "${model}" or endpoint not found at ${endpoint}. Check Settings → Local Ollama Model.`
+        : rawMsg
+    );
+    wrapped.shortError = `Ollama HTTP ${err.httpStatus}`;
+    return wrapped;
+  }
+
+  const isHttps = typeof window !== "undefined" && window.location?.protocol === "https:";
+  const isHttpEndpoint = /^http:\/\//i.test(endpoint);
+  let isLoopback = false;
+  try {
+    const host = new URL(endpoint).hostname.toLowerCase();
+    isLoopback = host === "127.0.0.1" || host === "localhost" || host === "::1" || host === "[::1]";
+  } catch {}
+
+  const detail =
+    isHttps && isHttpEndpoint && !isLoopback
+      ? `Local Ollama at ${endpoint} was blocked. From HTTPS pages, browsers restrict non-loopback HTTP requests—use http://127.0.0.1:11434 or an HTTPS tunnel, enable OLLAMA_ORIGINS=*, and allow Local Network Access.`
+      : `Could not reach local Ollama at ${endpoint}. Ensure Ollama is running with OLLAMA_ORIGINS=*, and allow Local Network Access in your browser site permissions if prompted.`;
+
+  const wrapped = new Error(detail);
+  wrapped.shortError = "Local Ollama unreachable";
+  return wrapped;
+}
+
+async function fetchWithLocalNetworkAccess(endpoint, init) {
+  const candidates = getTargetAddressSpaceCandidates(endpoint);
+  for (const space of candidates) {
+    try {
+      return await fetch(endpoint, { ...init, targetAddressSpace: space });
+    } catch (err) {
+      if (err?.name === "AbortError") throw err;
+      const msg = String(err?.message || "");
+      const isEnumUnsupported =
+        err instanceof TypeError &&
+        /(targetAddressSpace|IPAddressSpace|enum|RequestInit)/i.test(msg);
+      if (isEnumUnsupported) {
+        continue;
+      }
+      throw err;
+    }
+  }
+  return fetch(endpoint, init);
+}
+
 async function queryLocalOllamaChat(payload, handlers = {}) {
   const { onToken = null, onMeta = null, signal = undefined, fallbackMode = false } =
     typeof handlers === "function" ? { onToken: handlers } : handlers;
 
-  const baseUrl = (state.localOllamaUrl || "http://127.0.0.1:11434").replace(/\/+$/, "");
-  const model = (state.localOllamaModel || "huihui_ai/qwen3.5-abliterated:2B").trim();
+  const baseUrl = sanitizeLocalOllamaUrl(state.localOllamaUrl);
+  if (!baseUrl) {
+    const err = new Error("Local Ollama URL is invalid or empty. Update it in Settings.");
+    err.shortError = "Invalid Ollama URL";
+    throw err;
+  }
+  state.localOllamaUrl = baseUrl;
+
+  const model = (state.localOllamaModel || DEFAULT_LOCAL_OLLAMA_MODEL).trim();
   const endpoint = baseUrl.endsWith("/v1")
     ? `${baseUrl}/chat/completions`
     : `${baseUrl}/v1/chat/completions`;
 
   const systemPrompt = fallbackMode
-    ? "You are J.A.R.V.I.S., a direct, knowledgeable technical assistant. Provide clear, complete answers without hedging. /no_think"
+    ? "You are J.A.R.V.I.S., a direct, knowledgeable technical assistant. Give clear, complete answers without hedging. /no_think"
     : `You are ${state.assistantName || ASSISTANT_NAME} — a composed, dry-witted British-butler chief-of-staff and engineering partner. Address the user naturally as "sir". /no_think`;
 
   const messages = [{ role: "system", content: systemPrompt }];
 
   const rawHistory = Array.isArray(payload?.history) ? payload.history : [];
-  const historyTurns = fallbackMode ? rawHistory.slice(-4) : rawHistory;
+  const historyTurns = fallbackMode ? rawHistory.slice(-4) : rawHistory.slice(-8);
 
   for (const turn of historyTurns) {
     if (!turn || typeof turn !== "object") continue;
@@ -1074,26 +1166,35 @@ async function queryLocalOllamaChat(payload, handlers = {}) {
     messages.push({ role: "user", content: String(payload.message) });
   }
 
-  const res = await fetch(endpoint, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      model,
-      messages,
-      reasoning_effort: "none",
-      stream: true
-    }),
-    signal
-  });
+  let res;
+  try {
+    res = await fetchWithLocalNetworkAccess(endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model,
+        messages,
+        reasoning_effort: "none",
+        stream: true
+      }),
+      signal
+    });
+  } catch (err) {
+    throw buildLocalOllamaError(err, endpoint, model);
+  }
 
   if (!res.ok) {
     const errText = await res.text().catch(() => "");
-    throw new Error(`Local Ollama HTTP ${res.status}${errText ? `: ${errText.slice(0, 120)}` : ""}`);
+    const httpErr = new Error(
+      `Local Ollama HTTP ${res.status}${errText ? `: ${errText.slice(0, 120)}` : ""}`
+    );
+    httpErr.httpStatus = res.status;
+    throw buildLocalOllamaError(httpErr, endpoint, model);
   }
 
   const localMeta = fallbackMode
-    ? { provider: model, rerouted: true, readOnlyFallback: true, fallbackUsed: true, complete: true }
-    : { provider: model, localOffline: true, complete: true };
+    ? { provider: model, rerouted: true, readOnlyFallback: true, fallbackUsed: true, fallbackError: "", complete: true }
+    : { provider: model, localOffline: true, fallbackError: "", complete: true };
   if (typeof onMeta === "function") onMeta(localMeta);
 
   if (res.body && typeof res.body.getReader === "function") {
@@ -1169,7 +1270,7 @@ async function queryLocalOllamaChat(payload, handlers = {}) {
 }
 
 async function queryWorkerChat(payload, handlers = {}) {
-  if ((state.directLocalMode || !navigator.onLine) && state.localOllamaUrl) {
+  if ((state.directLocalMode || !navigator.onLine) && sanitizeLocalOllamaUrl(state.localOllamaUrl)) {
     return queryLocalOllamaChat(payload, handlers);
   }
   const { onToken = null, onMeta = null, onCitations = null, signal = undefined } =
@@ -1317,6 +1418,7 @@ export async function sendMessage(overrideText = null) {
     if (overrideText === null) abortActiveStream();
     return;
   }
+  unlockSpeechSynthesis();
   const inputEl = $("prompt-input");
   const text = (overrideText !== null ? overrideText : inputEl.value).trim();
   const attachments = state.pendingAttachments.length
@@ -1509,6 +1611,9 @@ export async function sendMessage(overrideText = null) {
   const handleStreamMeta = (metaInfo) => {
     if (!metaInfo || typeof metaInfo !== "object") return;
     pendingMsg.meta = { ...(pendingMsg.meta || {}), ...metaInfo };
+    if (!metaInfo.fallbackError && (metaInfo.fallbackUsed || metaInfo.readOnlyFallback || metaInfo.rerouted)) {
+      delete pendingMsg.meta.fallbackError;
+    }
     const container = $("messages-container");
     const row = container?.querySelector(`.msg-row.ai[data-msg-id="${pendingMsg.id}"]`);
     const head = row?.querySelector(".ai-msg-head");
@@ -1558,9 +1663,23 @@ export async function sendMessage(overrideText = null) {
       pendingMsg.meta?.rerouted ||
       pendingMsg.meta?.readOnlyFallback
     );
-    if (!alreadyFallback && isRefusalText(pendingMsg.text) && state.localOllamaUrl) {
+    const hasFallbackError = Boolean(pendingMsg.meta?.fallbackError);
+    const cleanLocalUrl = sanitizeLocalOllamaUrl(state.localOllamaUrl);
+
+    if (cleanLocalUrl && (hasFallbackError || (!alreadyFallback && isRefusalText(pendingMsg.text)))) {
       const originalReply = pendingMsg.text;
+      const originalMeta = pendingMsg.meta ? { ...pendingMsg.meta } : {};
       pendingMsg.text = "";
+      streamStarted = false;
+      pendingMsg.meta = {
+        ...originalMeta,
+        provider: (state.localOllamaModel || DEFAULT_LOCAL_OLLAMA_MODEL).trim(),
+        rerouted: true,
+        readOnlyFallback: true,
+        fallbackUsed: true
+      };
+      delete pendingMsg.meta.fallbackError;
+      handleStreamMeta(pendingMsg.meta);
       flushTokenRender();
       try {
         const localData = await queryLocalOllamaChat(
@@ -1579,12 +1698,15 @@ export async function sendMessage(overrideText = null) {
         pendingMsg.pending = false;
         pendingMsg.text = localData.reply || pendingMsg.text || originalReply;
         pendingMsg.meta = { ...(pendingMsg.meta || {}), ...(localData.meta || {}) };
+        delete pendingMsg.meta.fallbackError;
       } catch (localErr) {
         if (localErr.name === "AbortError") throw localErr;
-        if (!pendingMsg.text) pendingMsg.text = originalReply;
+        if (!pendingMsg.text) {
+          pendingMsg.text = `${originalReply}\n\n> **Local Fallback Notice:** ${localErr.message}`;
+        }
         pendingMsg.meta = {
-          ...(pendingMsg.meta || {}),
-          fallbackError: localErr.message || "Local Ollama unreachable"
+          ...originalMeta,
+          fallbackError: localErr.shortError || "Local Ollama unreachable"
         };
       }
     }
@@ -1747,7 +1869,7 @@ export async function flushOfflinePromptQueue() {
           parts: [{ text: m.text }]
         }));
 
-      const data = await queryWorkerChat({
+      let data = await queryWorkerChat({
         message: item.text,
         history: geminiHistory,
         attachments: item.attachments || [],
@@ -1756,6 +1878,38 @@ export async function flushOfflinePromptQueue() {
         workspaceSnapshot: item.workspaceSnapshot || {},
         needsTitle: Boolean(item.needsTitle)
       });
+
+      const alreadyQueuedFallback = Boolean(
+        data?.meta?.fallbackUsed || data?.meta?.rerouted || data?.meta?.readOnlyFallback
+      );
+      if (
+        sanitizeLocalOllamaUrl(state.localOllamaUrl) &&
+        (data?.meta?.fallbackError || (!alreadyQueuedFallback && isRefusalText(data?.reply)))
+      ) {
+        try {
+          const localData = await queryLocalOllamaChat(
+            { message: item.text, history: geminiHistory },
+            { fallbackMode: true }
+          );
+          if (localData?.reply) {
+            data = {
+              ...data,
+              reply: localData.reply,
+              meta: { ...(data.meta || {}), ...(localData.meta || {}) }
+            };
+            delete data.meta.fallbackError;
+          }
+        } catch (localErr) {
+          data = {
+            ...data,
+            reply: `${data?.reply || ""}\n\n> **Local Fallback Notice:** ${localErr.message}`.trim(),
+            meta: {
+              ...(data?.meta || {}),
+              fallbackError: localErr.shortError || "Local Ollama unreachable"
+            }
+          };
+        }
+      }
 
       if (userIdx >= 0 && conv.messages[userIdx]) {
         conv.messages[userIdx].queuedOffline = false;

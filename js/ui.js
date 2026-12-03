@@ -1,12 +1,14 @@
 ﻿import {
   ACCENT_THEMES,
   DEFAULT_ASSISTANT_NAME,
+  DEFAULT_LOCAL_OLLAMA_MODEL,
   DEFAULT_OPERATOR_CALLSIGN,
   DEFAULT_WORKER_URL,
   state,
   STORAGE_KEYS,
   getAuthHeaders,
-  hasValidSession
+  hasValidSession,
+  sanitizeLocalOllamaUrl
 } from "./state.js";
 import {
   initHudCore,
@@ -17,7 +19,13 @@ import {
   startHudAnimation,
   stopHudAnimation
 } from "./hud.js";
-import { setVoiceOutputEnabled } from "./voice.js";
+import {
+  setVoiceOutputEnabled,
+  getAvailableVoices,
+  resolveSelectedVoice,
+  setSelectedVoiceUri,
+  isAndroidDevice
+} from "./voice.js";
 
 export {
   initHudCore,
@@ -218,6 +226,61 @@ export function setTunnelStatus(status, detail = "") {
   }
 }
 
+export function populateVoiceSelect(selectedUri = state.voiceUri) {
+  const select = $("voice-select");
+  const hint = $("voice-android-hint");
+  if (!select) return;
+
+  const voices = getAvailableVoices();
+  const autoVoice = resolveSelectedVoice("");
+  const currentVal = String(selectedUri ?? state.voiceUri ?? "").trim();
+
+  select.innerHTML = "";
+  const autoOpt = document.createElement("option");
+  autoOpt.value = "";
+  autoOpt.textContent = autoVoice
+    ? `Auto (English Male — ${autoVoice.name})`
+    : "Auto (English Male)";
+  select.appendChild(autoOpt);
+
+  if (voices.length) {
+    const sorted = [...voices].sort((a, b) => {
+      const aEn = /^en/i.test(a.lang || "") ? 0 : 1;
+      const bEn = /^en/i.test(b.lang || "") ? 0 : 1;
+      if (aEn !== bEn) return aEn - bEn;
+      return String(a.name || "").localeCompare(String(b.name || ""));
+    });
+    for (const v of sorted) {
+      const opt = document.createElement("option");
+      opt.value = v.voiceURI || v.name;
+      opt.textContent = `${v.name} (${String(v.lang || "").replace(/_/g, "-")})`;
+      select.appendChild(opt);
+    }
+  }
+
+  select.value = currentVal;
+  if (select.value !== currentVal) {
+    select.value = "";
+  }
+
+  if (hint) {
+    if (isAndroidDevice() || voices.length <= 1) {
+      hint.textContent =
+        "Note: Android Chrome may lock TTS to your device's OS default voice (Android Settings → Accessibility → Text-to-speech output).";
+    } else {
+      hint.textContent =
+        "Auto selects a refined English/British male voice when available (e.g. Google UK English Male, Daniel, Arthur, Ryan, Guy).";
+    }
+  }
+}
+
+document.addEventListener("jarvis:voices-updated", () => {
+  const modal = $("server-modal");
+  if (modal && !modal.classList.contains("hidden")) {
+    populateVoiceSelect($("voice-select")?.value ?? state.voiceUri);
+  }
+});
+
 export function openServerModal() {
   const input = $("server-url-input");
   const tunnelUrlInput = $("tunnel-url-input");
@@ -235,16 +298,21 @@ export function openServerModal() {
   if (tunnelModelInput) tunnelModelInput.value = state.uncensoredModel || "";
   if (strictToggle) strictToggle.checked = state.strictGrounding !== false;
   if (directLocalToggle) directLocalToggle.checked = Boolean(state.directLocalMode);
-  if (localUrlInput) localUrlInput.value = state.localOllamaUrl || "http://127.0.0.1:11434";
-  if (localModelInput) localModelInput.value = state.localOllamaModel || "huihui_ai/qwen3.5-abliterated:2B";
+  if (localUrlInput) localUrlInput.value = sanitizeLocalOllamaUrl(state.localOllamaUrl);
+  if (localModelInput) localModelInput.value = state.localOllamaModel || DEFAULT_LOCAL_OLLAMA_MODEL;
   if (rebrandAssistantInput) rebrandAssistantInput.value = state.assistantName || DEFAULT_ASSISTANT_NAME;
   if (rebrandCallsignInput) rebrandCallsignInput.value = state.operatorCallsign || DEFAULT_OPERATOR_CALLSIGN;
   if (voiceOutputToggle) voiceOutputToggle.checked = Boolean(state.voiceOutput);
+  populateVoiceSelect(state.voiceUri);
   document.querySelectorAll(".accent-swatch-btn").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.accent === state.accentTheme);
   });
   setTunnelStatus(state.uncensoredUrl ? "offline" : "unset");
-  if (modal) modal.classList.remove("hidden");
+  if (modal) {
+    modal.classList.remove("hidden");
+    const body = modal.querySelector(".server-settings-body");
+    if (body) body.scrollTop = 0;
+  }
 }
 
 export function closeServerModal() {
@@ -258,9 +326,10 @@ export function saveServerSettings() {
   const nextTunnelModel = ($("tunnel-model-input")?.value || "").trim();
   const nextStrict = Boolean($("strict-grounding-toggle")?.checked);
   const nextDirectLocal = Boolean($("direct-local-toggle")?.checked);
-  const nextLocalUrl = ($("local-ollama-url-input")?.value || "").trim() || "http://127.0.0.1:11434";
+  const rawLocalUrl = ($("local-ollama-url-input")?.value || "").trim();
+  const nextLocalUrl = rawLocalUrl ? sanitizeLocalOllamaUrl(rawLocalUrl) : "";
   const nextLocalModel =
-    ($("local-ollama-model-input")?.value || "").trim() || "huihui_ai/qwen3.5-abliterated:2B";
+    ($("local-ollama-model-input")?.value || "").trim() || DEFAULT_LOCAL_OLLAMA_MODEL;
   const nextAssistantName =
     ($("rebrand-assistant-input")?.value || "").trim() || DEFAULT_ASSISTANT_NAME;
   const nextOperatorCallsign =
@@ -268,6 +337,10 @@ export function saveServerSettings() {
   const activeSwatch = document.querySelector(".accent-swatch-btn.active");
   const nextAccent = activeSwatch?.dataset.accent || state.accentTheme || "gold";
   const nextVoiceOutput = Boolean($("voice-output-toggle")?.checked);
+  const nextVoiceUri = ($("voice-select")?.value || "").trim();
+
+  const localUrlInput = $("local-ollama-url-input");
+  if (localUrlInput) localUrlInput.value = nextLocalUrl;
 
   state.apiUrl = nextUrl;
   state.uncensoredUrl = nextTunnelUrl;
@@ -289,6 +362,7 @@ export function saveServerSettings() {
   localStorage.setItem(STORAGE_KEYS.assistantName, state.assistantName);
   localStorage.setItem(STORAGE_KEYS.operatorCallsign, state.operatorCallsign);
 
+  setSelectedVoiceUri(nextVoiceUri);
   applyAssistantIdentity();
   applyAccentTheme(nextAccent);
   setVoiceOutputEnabled(nextVoiceOutput);

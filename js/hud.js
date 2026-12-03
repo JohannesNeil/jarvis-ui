@@ -244,7 +244,7 @@ function drawLatticeOnCanvas(canvas, core, now, rgb) {
   }
 
   // Draw proximity lattice edges
-  ctx.lineWidth = 0.85 * scaleFactor;
+  ctx.lineWidth = Math.max(0.45, 0.85 * scaleFactor);
   for (let e = 0; e < _edges.length; e++) {
     const edge = _edges[e];
     const p1 = projected[edge.a];
@@ -270,7 +270,10 @@ function drawLatticeOnCanvas(canvas, core, now, rgb) {
     const node = _nodes[idx];
     const twinkle = 0.72 + 0.28 * Math.sin(now * node.pulseSpeed + node.phase);
     const alpha = (0.28 + p.depthT * 0.72) * twinkle;
-    const nodeR = (1.35 + p.depthT * 1.9) * scaleFactor * (currentHudState === "speaking" ? 1 + voice * 0.25 : 1);
+    const nodeR = Math.max(
+      0.85,
+      (1.35 + p.depthT * 1.9) * scaleFactor * (currentHudState === "speaking" ? 1 + voice * 0.25 : 1)
+    );
 
     ctx.fillStyle = `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${alpha.toFixed(3)})`;
     ctx.beginPath();

@@ -11,6 +11,8 @@
 .login-card {
   width: 100%;
   max-width: 370px;
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
   background: var(--bg-surface);
   border: 1px solid var(--border-hairline);
   border-radius: 18px;
@@ -481,14 +483,14 @@
 }
 
 header {
-  height: 50px;
-  padding: 0 12px;
+  min-height: 50px;
+  padding: env(safe-area-inset-top) 12px 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 10px;
   background: var(--bg-app);
   flex-shrink: 0;
-  padding-top: env(safe-area-inset-top);
 }
 
 .header-left {
@@ -496,6 +498,8 @@ header {
   align-items: center;
   gap: 8px;
   min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
 }
 
 .header-brand-title {
@@ -503,6 +507,10 @@ header {
   font-weight: 600;
   letter-spacing: -0.015em;
   color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
 }
 
 .model-tag {
@@ -516,6 +524,11 @@ header {
   border: 1px solid var(--border-hairline);
   padding: 2px 8px;
   border-radius: 999px;
+  white-space: nowrap;
+  flex-shrink: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .model-tag-dot {
@@ -523,12 +536,15 @@ header {
   height: 5px;
   border-radius: 50%;
   background: var(--amber-primary);
+  flex-shrink: 0;
 }
 
 .header-right {
   display: flex;
   align-items: center;
   gap: 6px;
+  flex-shrink: 0;
+  min-width: 0;
 }
 
 .sync-dot {
@@ -556,6 +572,8 @@ header {
   align-items: center;
   gap: 6px;
   cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .header-pill-btn:hover { background: var(--bg-surface-hover); }
@@ -570,18 +588,18 @@ header {
   font-variant-numeric: tabular-nums;
 }
 
-/* ================= RESPONSIVE DRAWERS ================= */
+/* ================= RESPONSIVE DRAWERS & MOBILE HEADER ================= */
 @media (max-width: 1024px) {
   #left-sidebar {
     position: fixed;
     top: 0;
     bottom: 0;
     left: 0;
-    width: 272px;
+    width: min(84vw, 272px);
     transform: translateX(0);
   }
   #left-sidebar.collapsed {
-    width: 272px;
+    width: min(84vw, 272px);
     transform: translateX(-100%);
   }
   #right-sidebar {
@@ -595,5 +613,48 @@ header {
   #right-sidebar.collapsed {
     width: min(92vw, 350px);
     transform: translateX(100%);
+  }
+}
+
+@media (max-width: 640px) {
+  header {
+    min-height: 48px;
+    padding: max(4px, env(safe-area-inset-top)) 8px 4px;
+    gap: 6px;
+  }
+  .header-left {
+    gap: 6px;
+  }
+  .header-brand-title {
+    font-size: 0.88rem;
+  }
+  .model-tag {
+    display: none;
+  }
+  .header-right {
+    gap: 4px;
+  }
+  header .subtle-icon-btn {
+    width: 30px;
+    height: 30px;
+  }
+  #sync-now-btn {
+    width: 22px;
+  }
+  .header-pill-btn {
+    height: 28px;
+    padding: 0 8px;
+    font-size: 0.72rem;
+    gap: 4px;
+  }
+}
+
+@media (max-width: 390px) {
+  #sync-now-btn {
+    display: none;
+  }
+  .header-pill-btn {
+    padding: 0 7px;
+    font-size: 0.7rem;
   }
 }

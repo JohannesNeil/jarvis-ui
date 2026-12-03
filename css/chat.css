@@ -1,7 +1,9 @@
 /* ================= CHAT STREAM & EMPTY STATE ================= */
 #chat-scroll {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
+  overflow-x: hidden;
   -webkit-overflow-scrolling: touch;
   padding: 12px 16px 20px;
   scroll-behavior: smooth;
@@ -131,6 +133,7 @@
 .ai-msg-head {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
   margin-bottom: 6px;
   font-size: 0.78rem;
@@ -438,6 +441,7 @@
 
 #prompt-input {
   flex: 1;
+  min-width: 0;
   background: transparent;
   border: none;
   color: var(--text-primary);
@@ -472,4 +476,20 @@
   background: var(--bg-surface-hover);
   color: var(--text-muted);
   cursor: not-allowed;
+}
+
+@media (max-width: 640px) {
+  #chat-scroll {
+    padding: 10px 12px 14px;
+  }
+  .input-dock {
+    padding: 4px 10px calc(10px + env(safe-area-inset-bottom));
+  }
+  .composer-pill {
+    padding: 5px 7px;
+  }
+  .user-bubble,
+  .user-attachment-tag {
+    max-width: 90%;
+  }
 }

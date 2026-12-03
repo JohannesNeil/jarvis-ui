@@ -143,11 +143,15 @@
   </div>
 
   <!-- DESTRUCTIVE TOOL CONFIRMATION MODAL (ANTI-PROMPT INJECTION) -->
-  <div id="confirm-tool-modal" class="modal-backdrop centered hidden">
+  <div id="confirm-tool-modal" class="modal-backdrop centered hidden" role="dialog" aria-modal="true" aria-label="Confirm Workspace Action">
     <div class="dialog-card">
-      <h2>Confirm Workspace Action</h2>
-      <p id="confirm-tool-summary">Confirm this action?</p>
-      <div class="select-sheet-actions" style="justify-content: flex-end;">
+      <div class="dialog-card-head">
+        <h2>Confirm Workspace Action</h2>
+      </div>
+      <div class="dialog-card-body">
+        <p id="confirm-tool-summary">Confirm this action?</p>
+      </div>
+      <div class="dialog-card-foot select-sheet-actions" style="justify-content: flex-end;">
         <button id="confirm-tool-cancel-btn" class="sheet-btn" type="button">Cancel</button>
         <button id="confirm-tool-approve-btn" class="sheet-btn danger" type="button">Confirm</button>
       </div>
@@ -203,7 +207,7 @@
           </div>
         </div>
       </div>
-      <div class="select-sheet-actions" style="justify-content: space-between; margin-top: 4px;">
+      <div class="dialog-card-foot select-sheet-actions" style="justify-content: space-between; margin-top: 4px;">
         <button id="task-detail-delete-btn" class="sheet-btn danger" type="button">Delete</button>
         <div class="select-sheet-actions">
           <button id="task-detail-cancel-btn" class="sheet-btn" type="button">Cancel</button>
@@ -214,115 +218,132 @@
   </div>
 
   <!-- BACKEND SERVER & ROUTING CONFIGURATION MODAL -->
-  <div id="server-modal" class="modal-backdrop centered hidden">
+  <div id="server-modal" class="modal-backdrop centered hidden" role="dialog" aria-modal="true" aria-label="Settings and Backend Endpoint">
     <div class="dialog-card server-settings-card">
-      <h2>Settings &amp; Backend Endpoint</h2>
-      <p data-assistant-template="Your {name} Cloudflare Worker endpoint URL:">Your J.A.R.V.I.S. Cloudflare Worker endpoint URL:</p>
-      <input id="server-url-input" class="login-input" type="url" placeholder="https://jarvis-brain.hydroflouride4.workers.dev" />
+      <div class="dialog-card-head">
+        <h2>Settings &amp; Backend Endpoint</h2>
+        <button id="server-x-btn" class="subtle-icon-btn" type="button" title="Close">&times;</button>
+      </div>
 
-      <div class="hud-settings-section">
-        <div class="hud-settings-heading">Routing &amp; Grounding</div>
+      <div class="dialog-card-body server-settings-body">
+        <p data-assistant-template="Your {name} Cloudflare Worker endpoint URL:">Your J.A.R.V.I.S. Cloudflare Worker endpoint URL:</p>
+        <input id="server-url-input" class="login-input" type="url" placeholder="https://jarvis-brain.hydroflouride4.workers.dev" />
 
-        <div class="hud-field-group">
-          <div class="hud-field-label-row">
-            <label for="tunnel-url-input" class="hud-field-label">Uncensored Tunnel URL</label>
-            <span id="tunnel-status-badge" class="tunnel-status-badge unset">
-              <span id="tunnel-status-dot" class="tunnel-status-dot"></span>
-              <span id="tunnel-status-text">Unset</span>
+        <div class="hud-settings-section">
+          <div class="hud-settings-heading">Routing &amp; Grounding</div>
+
+          <div class="hud-field-group">
+            <div class="hud-field-label-row">
+              <label for="tunnel-url-input" class="hud-field-label">Uncensored Tunnel URL</label>
+              <span id="tunnel-status-badge" class="tunnel-status-badge unset">
+                <span id="tunnel-status-dot" class="tunnel-status-dot"></span>
+                <span id="tunnel-status-text">Unset</span>
+              </span>
+            </div>
+            <div class="tunnel-input-row">
+              <input id="tunnel-url-input" class="login-input" type="url" placeholder="https://xxxx.trycloudflare.com" />
+              <button id="tunnel-ping-btn" class="sheet-btn tunnel-ping-btn" type="button">Ping / Test</button>
+            </div>
+          </div>
+
+          <div class="hud-field-group">
+            <label for="tunnel-model-input" class="hud-field-label">Custom Tunnel Model ID</label>
+            <input id="tunnel-model-input" class="login-input" type="text" placeholder="orcarouter/Qwen3.8-27B-Uncensored:iq4_xs" />
+          </div>
+
+          <label class="hud-toggle-row" for="strict-grounding-toggle">
+            <div class="hud-toggle-copy">
+              <span class="hud-field-label">Strict Citation &amp; Grounding Mode</span>
+              <span class="hud-field-hint">Require [Source N] citations and abstain on unverified claims</span>
+            </div>
+            <span class="hud-switch">
+              <input id="strict-grounding-toggle" type="checkbox" checked />
+              <span class="hud-switch-slider"></span>
             </span>
+          </label>
+
+          <label class="hud-toggle-row" for="direct-local-toggle">
+            <div class="hud-toggle-copy">
+              <span class="hud-field-label">Direct Local Mode</span>
+              <span class="hud-field-hint">Bypass cloud backend and stream directly from local Ollama</span>
+            </div>
+            <span class="hud-switch">
+              <input id="direct-local-toggle" type="checkbox" />
+              <span class="hud-switch-slider"></span>
+            </span>
+          </label>
+
+          <div class="hud-field-group">
+            <label for="local-ollama-url-input" class="hud-field-label">Local Ollama URL</label>
+            <input id="local-ollama-url-input" class="login-input" type="url" placeholder="http://127.0.0.1:11434" />
           </div>
-          <div class="tunnel-input-row">
-            <input id="tunnel-url-input" class="login-input" type="url" placeholder="https://xxxx.trycloudflare.com" />
-            <button id="tunnel-ping-btn" class="sheet-btn tunnel-ping-btn" type="button">Ping / Test</button>
+
+          <div class="hud-field-group">
+            <label for="local-ollama-model-input" class="hud-field-label">Local Ollama Model</label>
+            <input id="local-ollama-model-input" class="login-input" type="text" placeholder="huihui_ai/qwen3.5-abliterated:2B" />
           </div>
         </div>
 
-        <div class="hud-field-group">
-          <label for="tunnel-model-input" class="hud-field-label">Custom Tunnel Model ID</label>
-          <input id="tunnel-model-input" class="login-input" type="text" placeholder="orcarouter/Qwen3.8-27B-Uncensored:iq4_xs" />
-        </div>
+        <div class="hud-settings-section">
+          <div class="hud-settings-heading">Personalization &amp; Rebrand</div>
 
-        <label class="hud-toggle-row" for="strict-grounding-toggle">
-          <div class="hud-toggle-copy">
-            <span class="hud-field-label">Strict Citation &amp; Grounding Mode</span>
-            <span class="hud-field-hint">Require [Source N] citations and abstain on unverified claims</span>
+          <div class="hud-field-group">
+            <label for="rebrand-assistant-input" class="hud-field-label">Assistant Name</label>
+            <input id="rebrand-assistant-input" class="login-input" type="text" placeholder="J.A.R.V.I.S." />
           </div>
-          <span class="hud-switch">
-            <input id="strict-grounding-toggle" type="checkbox" checked />
-            <span class="hud-switch-slider"></span>
-          </span>
-        </label>
 
-        <label class="hud-toggle-row" for="direct-local-toggle">
-          <div class="hud-toggle-copy">
-            <span class="hud-field-label">Direct Local Mode</span>
-            <span class="hud-field-hint">Bypass cloud backend and stream directly from local Ollama</span>
+          <div class="hud-field-group">
+            <label for="rebrand-callsign-input" class="hud-field-label">Operator Callsign</label>
+            <input id="rebrand-callsign-input" class="login-input" type="text" placeholder="ADMIN" />
           </div>
-          <span class="hud-switch">
-            <input id="direct-local-toggle" type="checkbox" />
-            <span class="hud-switch-slider"></span>
-          </span>
-        </label>
 
-        <div class="hud-field-group">
-          <label for="local-ollama-url-input" class="hud-field-label">Local Ollama URL</label>
-          <input id="local-ollama-url-input" class="login-input" type="url" placeholder="http://127.0.0.1:11434" />
-        </div>
+          <div class="hud-field-group">
+            <span class="hud-field-label">HUD Accent Theme</span>
+            <div class="accent-preset-grid">
+              <button type="button" class="accent-swatch-btn" data-accent="gold">
+                <span class="accent-swatch-dot" style="background: #f59e0b;"></span>
+                Imperial Gold
+              </button>
+              <button type="button" class="accent-swatch-btn" data-accent="cyan">
+                <span class="accent-swatch-dot" style="background: #38bdf8;"></span>
+                Arc Cyan
+              </button>
+              <button type="button" class="accent-swatch-btn" data-accent="crimson">
+                <span class="accent-swatch-dot" style="background: #ef4444;"></span>
+                Crimson Mark
+              </button>
+              <button type="button" class="accent-swatch-btn" data-accent="emerald">
+                <span class="accent-swatch-dot" style="background: #10b981;"></span>
+                Emerald Matrix
+              </button>
+            </div>
+          </div>
 
-        <div class="hud-field-group">
-          <label for="local-ollama-model-input" class="hud-field-label">Local Ollama Model</label>
-          <input id="local-ollama-model-input" class="login-input" type="text" placeholder="huihui_ai/qwen3.5-abliterated:2B" />
+          <label class="hud-toggle-row" for="voice-output-toggle">
+            <div class="hud-toggle-copy">
+              <span class="hud-field-label">Voice Output (TTS)</span>
+              <span class="hud-field-hint">Read completed assistant replies aloud</span>
+            </div>
+            <span class="hud-switch">
+              <input id="voice-output-toggle" type="checkbox" />
+              <span class="hud-switch-slider"></span>
+            </span>
+          </label>
+
+          <div class="hud-field-group">
+            <label for="voice-select" class="hud-field-label">J.A.R.V.I.S. Voice</label>
+            <div class="voice-select-row">
+              <select id="voice-select" class="login-input voice-select">
+                <option value="">Auto (English Male)</option>
+              </select>
+              <button id="test-voice-btn" class="sheet-btn tunnel-ping-btn" type="button">Test Voice</button>
+            </div>
+            <span id="voice-android-hint" class="hud-field-hint"></span>
+          </div>
         </div>
       </div>
 
-      <div class="hud-settings-section">
-        <div class="hud-settings-heading">Personalization &amp; Rebrand</div>
-
-        <div class="hud-field-group">
-          <label for="rebrand-assistant-input" class="hud-field-label">Assistant Name</label>
-          <input id="rebrand-assistant-input" class="login-input" type="text" placeholder="J.A.R.V.I.S." />
-        </div>
-
-        <div class="hud-field-group">
-          <label for="rebrand-callsign-input" class="hud-field-label">Operator Callsign</label>
-          <input id="rebrand-callsign-input" class="login-input" type="text" placeholder="ADMIN" />
-        </div>
-
-        <div class="hud-field-group">
-          <span class="hud-field-label">HUD Accent Theme</span>
-          <div class="accent-preset-grid">
-            <button type="button" class="accent-swatch-btn" data-accent="gold">
-              <span class="accent-swatch-dot" style="background: #f59e0b;"></span>
-              Imperial Gold
-            </button>
-            <button type="button" class="accent-swatch-btn" data-accent="cyan">
-              <span class="accent-swatch-dot" style="background: #38bdf8;"></span>
-              Arc Cyan
-            </button>
-            <button type="button" class="accent-swatch-btn" data-accent="crimson">
-              <span class="accent-swatch-dot" style="background: #ef4444;"></span>
-              Crimson Mark
-            </button>
-            <button type="button" class="accent-swatch-btn" data-accent="emerald">
-              <span class="accent-swatch-dot" style="background: #10b981;"></span>
-              Emerald Matrix
-            </button>
-          </div>
-        </div>
-
-        <label class="hud-toggle-row" for="voice-output-toggle">
-          <div class="hud-toggle-copy">
-            <span class="hud-field-label">Voice Output (TTS)</span>
-            <span class="hud-field-hint">Read completed assistant replies aloud</span>
-          </div>
-          <span class="hud-switch">
-            <input id="voice-output-toggle" type="checkbox" />
-            <span class="hud-switch-slider"></span>
-          </span>
-        </label>
-      </div>
-
-      <div class="select-sheet-actions" style="justify-content: flex-end;">
+      <div class="dialog-card-foot select-sheet-actions" style="justify-content: flex-end;">
         <button id="server-close-btn" class="sheet-btn" type="button">Cancel</button>
         <button id="server-save-btn" class="sheet-btn primary" type="button">Save Settings</button>
       </div>

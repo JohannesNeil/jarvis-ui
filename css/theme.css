@@ -1257,18 +1257,27 @@ code[class*="language-"] {
 }
 
 .task-detail-card {
-  max-width: 440px;
-  max-height: 88dvh;
-  overflow-y: auto;
+  max-width: min(450px, 100%);
+  max-height: calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  overflow: hidden;
 }
 
 .task-detail-head {
+  padding: 16px 20px 12px;
+  border-bottom: 1px solid var(--border-hairline);
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-shrink: 0;
 }
 
 .task-detail-body {
+  padding: 16px 20px;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -1473,6 +1482,10 @@ code[class*="language-"] {
   color: var(--text-secondary);
   background: rgba(255, 255, 255, 0.04);
   border: 1px solid var(--border-hairline);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .ai-telemetry-pill.rerouted {
@@ -1589,11 +1602,22 @@ code[class*="language-"] {
 }
 
 .server-settings-card {
-  max-width: 470px;
+  max-width: min(490px, 100%);
+}
+
+.server-settings-body::-webkit-scrollbar,
+.task-detail-body::-webkit-scrollbar {
+  width: 5px;
+}
+
+.server-settings-body::-webkit-scrollbar-thumb,
+.task-detail-body::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 999px;
 }
 
 .hud-settings-section {
-  margin-top: 14px;
+  margin-top: 6px;
   padding-top: 12px;
   border-top: 1px solid var(--border-hairline);
   display: flex;
@@ -1614,6 +1638,7 @@ code[class*="language-"] {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  min-width: 0;
 }
 
 .hud-field-label-row {
@@ -1621,6 +1646,7 @@ code[class*="language-"] {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  flex-wrap: wrap;
 }
 
 .hud-field-label {
@@ -1633,17 +1659,31 @@ code[class*="language-"] {
   display: block;
   font-size: 0.7rem;
   color: var(--text-secondary);
+  line-height: 1.4;
 }
 
-.tunnel-input-row {
+.hud-toggle-copy {
+  min-width: 0;
+  flex: 1;
+}
+
+.tunnel-input-row,
+.voice-select-row {
   display: flex;
   gap: 8px;
   align-items: center;
+  min-width: 0;
 }
 
-.tunnel-input-row .login-input {
+.tunnel-input-row .login-input,
+.voice-select-row .voice-select {
   flex: 1;
+  min-width: 0;
   margin-bottom: 0;
+}
+
+.voice-select {
+  cursor: pointer;
 }
 
 .tunnel-ping-btn {
@@ -1852,6 +1892,10 @@ code[class*="language-"] {
   cursor: pointer;
   flex-shrink: 0;
   transition: all 0.18s ease;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: none;
 }
 
 .mic-circle-btn:hover:not(:disabled) {
@@ -2017,4 +2061,83 @@ code[class*="language-"] {
   font-weight: 600;
   letter-spacing: 0.03em;
   box-shadow: var(--shadow-card);
+}
+
+@media (max-width: 640px) {
+  .network-status-pill {
+    height: 24px;
+    padding: 0 7px;
+    font-size: 0.68rem;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .offline-queue-btn,
+  .voice-stop-pill {
+    height: 24px;
+    padding: 0 7px;
+    font-size: 0.68rem;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .voice-hud-overlay {
+    position: static;
+    width: calc(100% - 20px);
+    max-width: 740px;
+    margin: 4px auto 2px;
+    padding: 6px 12px;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    border-radius: 14px;
+    flex-shrink: 0;
+  }
+  .voice-hud-core {
+    width: 36px;
+    height: 36px;
+    min-width: 36px;
+    min-height: 36px;
+    flex-shrink: 0;
+  }
+  .voice-hud-canvas {
+    width: 36px;
+    height: 36px;
+  }
+  .voice-hud-meta {
+    flex: 1;
+    min-width: 0;
+    justify-content: space-between;
+  }
+  .voice-toast {
+    bottom: calc(88px + env(safe-area-inset-bottom));
+    max-width: calc(100vw - 24px);
+    border-radius: 14px;
+    text-align: center;
+  }
+  .briefing-card-head {
+    flex-wrap: wrap;
+  }
+  .briefing-title-group {
+    min-width: 0;
+    flex: 1;
+  }
+  .dialog-card-head,
+  .task-detail-head {
+    padding: 13px 16px 10px;
+  }
+  .dialog-card-body,
+  .task-detail-body {
+    padding: 14px 16px;
+  }
+  .dialog-card-foot {
+    padding: 10px 16px 14px;
+  }
+  .tunnel-input-row,
+  .voice-select-row {
+    flex-wrap: wrap;
+  }
+  .tunnel-input-row .login-input,
+  .voice-select-row .voice-select {
+    min-width: 150px;
+  }
 }
