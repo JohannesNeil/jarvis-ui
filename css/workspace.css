@@ -88,15 +88,15 @@
 }
 
 .sheet-btn.primary {
-  background: var(--blue-primary);
-  border-color: var(--blue-primary);
-  color: #ffffff;
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent, #ffffff);
 }
 
 .sheet-btn.danger {
   background: var(--danger);
   border-color: var(--danger);
-  color: #ffffff;
+  color: #131314;
 }
 
 #select-sheet-body {
@@ -277,15 +277,19 @@
 
 .hub-submit-btn {
   width: 100%;
-  height: 32px;
-  border-radius: 8px;
+  height: 34px;
+  border-radius: 10px;
   border: none;
-  background: var(--blue-primary);
-  color: #ffffff;
+  background: var(--accent);
+  color: var(--on-accent, #ffffff);
   font-family: inherit;
   font-size: 0.8rem;
   font-weight: 500;
   cursor: pointer;
+}
+
+.hub-submit-btn:hover {
+  background: var(--accent-hover);
 }
 
 .hub-list {

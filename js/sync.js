@@ -1,5 +1,5 @@
 import { state, STORAGE_KEYS, getAuthHeaders, persistLocal } from "./state.js";
-import { $ } from "./ui.js";
+import { $, updateSyncStatusDetail, setEmblemHealthStatus } from "./ui.js";
 import { vaultUpsert } from "./vault-api.js";
 
 let syncTimer = null;
@@ -92,11 +92,17 @@ function initPwaAndNetworkSync() {
 
   window.addEventListener("online", () => {
     updateNetworkStatusUI();
+    setEmblemHealthStatus("ok", "System Diagnostics: Online (click to inspect)");
     flushOfflineQueue();
   });
 
   window.addEventListener("offline", () => {
     updateNetworkStatusUI();
+    setEmblemHealthStatus("offline", "System Diagnostics: Browser offline (click to inspect)");
+  });
+
+  document.addEventListener("jarvis:sync-requested", () => {
+    syncKvWorkspace({ render: true });
   });
 
   if ("serviceWorker" in navigator) {
@@ -112,12 +118,84 @@ if (document.readyState === "loading") {
   initPwaAndNetworkSync();
 }
 
+function buildKvSyncSnapshot() {
+  return {
+    updatedAt: Date.now(),
+    deletedIds: state.deletedSyncIds && typeof state.deletedSyncIds === "object" ? state.deletedSyncIds : {},
+    schedule: Array.isArray(state.schedule) ? state.schedule : [],
+    todos: Array.isArray(state.todos) ? state.todos : [],
+    notes: Array.isArray(state.notes) ? state.notes : [],
+    skills: Array.isArray(state.skills) ? state.skills : [],
+    vault: Array.isArray(state.vault) ? state.vault : []
+  };
+}
+
+function applyKvSyncSnapshot(snapshot) {
+  if (!snapshot || typeof snapshot !== "object") return false;
+  if (Array.isArray(snapshot.schedule)) state.schedule = snapshot.schedule;
+  if (Array.isArray(snapshot.todos)) state.todos = snapshot.todos;
+  if (Array.isArray(snapshot.notes)) state.notes = snapshot.notes;
+  if (Array.isArray(snapshot.skills)) state.skills = snapshot.skills;
+  if (Array.isArray(snapshot.vault)) state.vault = snapshot.vault;
+  if (snapshot.deletedIds && typeof snapshot.deletedIds === "object") {
+    state.deletedSyncIds = snapshot.deletedIds;
+    try {
+      localStorage.setItem(STORAGE_KEYS.deletedSyncIds, JSON.stringify(state.deletedSyncIds));
+    } catch {}
+  }
+  state.lastSyncedAt = Number(snapshot.updatedAt || Date.now());
+  try {
+    localStorage.setItem(STORAGE_KEYS.lastSyncedAt, String(state.lastSyncedAt));
+  } catch {}
+  updateSyncStatusDetail();
+  return true;
+}
+
+export async function syncKvWorkspace({ render = true } = {}) {
+  if (!state.syncPassphrase) return { ok: false, skipped: true };
+  if (!state.sessionToken || !state.vaultKeyB64 || state.sessionExpiresAt <= Date.now()) {
+    return { ok: false, unauthorized: true };
+  }
+  if (typeof navigator !== "undefined" && !navigator.onLine) {
+    return { ok: false, offline: true };
+  }
+  const base = state.apiUrl.replace(/\/+$/, "");
+  if (!base) return { ok: false };
+
+  try {
+    updateSyncStatusDetail("Syncing with KV cloud...");
+    const res = await fetch(`${base}/sync`, {
+      method: "POST",
+      headers: getAuthHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ merge: true, snapshot: buildKvSyncSnapshot() })
+    });
+    if (res.status === 401) return { ok: false, unauthorized: true };
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data?.ok) {
+      updateSyncStatusDetail(data?.error ? `Sync error: ${data.error}` : "KV sync failed");
+      return { ok: false, error: data?.error };
+    }
+    if (data.snapshot) {
+      applyKvSyncSnapshot(data.snapshot);
+      saveLocalSnapshot();
+      if (render && typeof callbacks.onRenderAll === "function") {
+        callbacks.onRenderAll();
+      }
+    }
+    return { ok: true, snapshot: data.snapshot };
+  } catch (err) {
+    updateSyncStatusDetail(`Sync error: ${err?.message || "network error"}`);
+    return { ok: false, error: err?.message };
+  }
+}
+
 export async function pullCloudWorkspace() {
   if (!state.sessionToken || !state.vaultKeyB64 || state.sessionExpiresAt <= Date.now()) {
     return "unauthorized";
   }
   const base = state.apiUrl.replace(/\/+$/, "");
   setSyncStatus("syncing");
+  let workspaceOk = false;
   try {
     const res = await fetch(`${base}/workspace`, {
       method: "GET",
@@ -127,21 +205,32 @@ export async function pullCloudWorkspace() {
       setSyncStatus("offline");
       return "unauthorized";
     }
-    if (!res.ok) {
+    if (res.ok) {
+      workspaceOk = true;
+      const data = await res.json();
+      if (Array.isArray(data.schedule)) state.schedule = data.schedule;
+      if (Array.isArray(data.todos)) state.todos = data.todos;
+      if (Array.isArray(data.notes)) state.notes = data.notes;
+      if (Array.isArray(data.skills)) state.skills = data.skills;
+      if (Array.isArray(data.conversations) && data.conversations.length) {
+        state.conversations = data.conversations;
+        if (!state.conversations.some((c) => c.id === state.activeConvId)) {
+          state.activeConvId = state.conversations[0].id;
+        }
+      }
+    }
+
+    const kvRes = await syncKvWorkspace({ render: false });
+    if (kvRes.unauthorized) {
+      setSyncStatus("offline");
+      return "unauthorized";
+    }
+
+    if (!workspaceOk && !kvRes.ok) {
       setSyncStatus("offline");
       return false;
     }
-    const data = await res.json();
-    if (Array.isArray(data.schedule)) state.schedule = data.schedule;
-    if (Array.isArray(data.todos)) state.todos = data.todos;
-    if (Array.isArray(data.notes)) state.notes = data.notes;
-    if (Array.isArray(data.skills)) state.skills = data.skills;
-    if (Array.isArray(data.conversations) && data.conversations.length) {
-      state.conversations = data.conversations;
-      if (!state.conversations.some((c) => c.id === state.activeConvId)) {
-        state.activeConvId = state.conversations[0].id;
-      }
-    }
+
     saveLocalSnapshot();
     if (typeof callbacks.onRenderAll === "function") callbacks.onRenderAll();
     setSyncStatus("online");
@@ -290,7 +379,8 @@ export async function pushCloudWorkspace() {
       callbacks.onUnauthorized("Session expired. Please sign in again.");
       return;
     }
-    if (res.ok) {
+    const kvRes = await syncKvWorkspace({ render: false });
+    if (res.ok || kvRes.ok) {
       writeOfflineQueue([]);
       setSyncStatus("online");
       updateNetworkStatusUI();

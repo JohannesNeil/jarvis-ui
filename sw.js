@@ -1,4 +1,4 @@
-const CACHE_NAME = "jarvis-pwa-v6";
+const CACHE_NAME = "jarvis-pwa-v7";
 
 const APP_SHELL_ASSETS = [
   "./",
@@ -17,6 +17,8 @@ const APP_SHELL_ASSETS = [
   "./js/voice.js",
   "./js/chat.js",
   "./js/workspace.js",
+  "./js/skills.js",
+  "./js/vault.js",
   "./js/markdown.js",
   "./js/files.js",
   "./js/vault-api.js",
@@ -54,11 +56,19 @@ self.addEventListener("activate", (event) => {
 function isApiRequest(request) {
   const url = new URL(request.url);
   if (url.hostname.includes("workers.dev")) return true;
-  if (request.headers.has("Authorization") || request.headers.has("X-Vault-Key")) return true;
+  if (
+    request.headers.has("Authorization") ||
+    request.headers.has("X-Vault-Key") ||
+    request.headers.has("X-Sync-Passphrase")
+  ) {
+    return true;
+  }
   return (
     url.pathname.startsWith("/workspace") ||
     url.pathname.startsWith("/auth") ||
     url.pathname.startsWith("/vault") ||
+    url.pathname.startsWith("/sync") ||
+    url.pathname.startsWith("/diagnostics") ||
     url.pathname.startsWith("/media") ||
     url.pathname.startsWith("/upload") ||
     url.pathname.startsWith("/confirm-tool")

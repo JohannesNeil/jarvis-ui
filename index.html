@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <meta name="theme-color" content="#111215" />
+  <meta name="theme-color" content="#131314" />
   <title>J.A.R.V.I.S.</title>
   <link rel="manifest" href="./manifest.json" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -217,6 +217,24 @@
     </div>
   </div>
 
+  <!-- SYSTEM DIAGNOSTICS MODAL -->
+  <div id="diagnostics-modal" class="modal-backdrop centered hidden" role="dialog" aria-modal="true" aria-label="System Diagnostics">
+    <div class="dialog-card diagnostics-card">
+      <div class="dialog-card-head">
+        <h2>System Diagnostics</h2>
+        <button id="diagnostics-x-btn" class="subtle-icon-btn" type="button" title="Close">&times;</button>
+      </div>
+      <div class="dialog-card-body">
+        <p id="diagnostics-summary">Checking Cloudflare Worker, LLM providers, KV Sync, and local fallbacks...</p>
+        <div id="diagnostics-list" class="diag-list"></div>
+      </div>
+      <div class="dialog-card-foot select-sheet-actions" style="justify-content: flex-end;">
+        <button id="diagnostics-refresh-btn" class="sheet-btn" type="button">Run Health Check</button>
+        <button id="diagnostics-close-btn" class="sheet-btn primary" type="button">Close</button>
+      </div>
+    </div>
+  </div>
+
   <!-- BACKEND SERVER & ROUTING CONFIGURATION MODAL -->
   <div id="server-modal" class="modal-backdrop centered hidden" role="dialog" aria-modal="true" aria-label="Settings and Backend Endpoint">
     <div class="dialog-card server-settings-card">
@@ -285,6 +303,21 @@
         </div>
 
         <div class="hud-settings-section">
+          <div class="hud-settings-heading">Cross-Device KV Cloud Sync</div>
+
+          <div class="hud-field-group">
+            <label for="sync-passphrase-input" class="hud-field-label">Sync Passphrase</label>
+            <input id="sync-passphrase-input" class="login-input" type="password" placeholder="Enter shared passphrase to sync across devices" autocomplete="off" />
+            <span class="hud-field-hint">Protects your cross-device KV namespace for Study Vault, Skills, Notes, Schedule, and Tasks.</span>
+          </div>
+
+          <div class="tunnel-input-row" style="align-items: center;">
+            <span id="sync-status-detail" class="hud-field-hint" style="flex: 1;">Not synced yet</span>
+            <button id="sync-now-modal-btn" class="sheet-btn tunnel-ping-btn" type="button">Sync Now</button>
+          </div>
+        </div>
+
+        <div class="hud-settings-section">
           <div class="hud-settings-heading">Personalization &amp; Rebrand</div>
 
           <div class="hud-field-group">
@@ -298,23 +331,23 @@
           </div>
 
           <div class="hud-field-group">
-            <span class="hud-field-label">HUD Accent Theme</span>
+            <span class="hud-field-label">Accent Theme</span>
             <div class="accent-preset-grid">
+              <button type="button" class="accent-swatch-btn" data-accent="blue">
+                <span class="accent-swatch-dot" style="background: #A8C7FA;"></span>
+                Soft Blue
+              </button>
               <button type="button" class="accent-swatch-btn" data-accent="gold">
-                <span class="accent-swatch-dot" style="background: #f59e0b;"></span>
-                Imperial Gold
+                <span class="accent-swatch-dot" style="background: #D4B46A;"></span>
+                Muted Gold
               </button>
-              <button type="button" class="accent-swatch-btn" data-accent="cyan">
-                <span class="accent-swatch-dot" style="background: #38bdf8;"></span>
-                Arc Cyan
-              </button>
-              <button type="button" class="accent-swatch-btn" data-accent="crimson">
-                <span class="accent-swatch-dot" style="background: #ef4444;"></span>
-                Crimson Mark
+              <button type="button" class="accent-swatch-btn" data-accent="slate">
+                <span class="accent-swatch-dot" style="background: #E3E3E3;"></span>
+                Monochrome
               </button>
               <button type="button" class="accent-swatch-btn" data-accent="emerald">
-                <span class="accent-swatch-dot" style="background: #10b981;"></span>
-                Emerald Matrix
+                <span class="accent-swatch-dot" style="background: #6DD58C;"></span>
+                Sage Emerald
               </button>
             </div>
           </div>
@@ -388,14 +421,15 @@
     <!-- LEFT SIDEBAR -->
     <aside id="left-sidebar" class="collapsed">
       <div class="sidebar-header">
-        <div class="sidebar-brand">
+        <button id="sidebar-emblem-btn" class="emblem-trigger-btn" type="button" title="System Diagnostics &amp; Health">
           <div class="brand-mark-sm">
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">
               <polygon points="12 2 19 21 12 17 5 21 12 2"></polygon>
             </svg>
+            <span id="sidebar-emblem-dot" class="emblem-status-dot"></span>
           </div>
-          <span data-assistant-name>J.A.R.V.I.S.</span>
-        </div>
+          <span data-assistant-name style="font-size: 0.94rem; font-weight: 600; letter-spacing: -0.01em;">J.A.R.V.I.S.</span>
+        </button>
         <button id="collapse-left-btn" class="subtle-icon-btn" type="button" title="Collapse sidebar">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
             <rect x="3" y="3" width="18" height="18" rx="3"></rect>
@@ -465,6 +499,15 @@
           </span>
           <span id="nav-vault-count" class="nav-count">0</span>
         </button>
+        <button class="nav-link-btn" type="button" data-hub-tab="skills">
+          <span class="nav-link-left">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
+            </svg>
+            Skills &amp; Tools
+          </span>
+          <span id="nav-skills-count" class="nav-count">0</span>
+        </button>
       </nav>
 
       <div class="sidebar-section-title">Chats</div>
@@ -520,11 +563,15 @@
               <line x1="3" y1="18" x2="21" y2="18"></line>
             </svg>
           </button>
-          <span class="header-brand-title" data-assistant-name>J.A.R.V.I.S.</span>
-          <span class="model-tag">
-            <span class="model-tag-dot"></span>
-            Engineering &amp; Code
-          </span>
+          <button id="header-emblem-btn" class="emblem-trigger-btn" type="button" title="System Diagnostics &amp; Health">
+            <span class="brand-mark-sm">
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">
+                <polygon points="12 2 19 21 12 17 5 21 12 2"></polygon>
+              </svg>
+              <span id="header-emblem-dot" class="emblem-status-dot"></span>
+            </span>
+            <span class="header-brand-title" data-assistant-name>J.A.R.V.I.S.</span>
+          </button>
         </div>
 
         <div class="header-right">
@@ -532,10 +579,6 @@
             <span class="offline-queue-dot"></span>
             <span id="offline-queue-count">0</span> Queued &bull; Sync
           </button>
-          <span id="network-status-pill" class="network-status-pill online" title="Connected to cloud workspace">
-            <span class="network-status-dot"></span>
-            <span id="network-status-text">Online</span>
-          </span>
           <button id="voice-stop-btn" class="voice-stop-pill hidden" type="button" title="Stop speaking">
             Stop Voice
           </button>
@@ -545,13 +588,6 @@
               <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
               <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
             </svg>
-          </button>
-          <button id="sync-now-btn" class="subtle-icon-btn" type="button" title="Cloud Sync Status">
-            <span id="sync-dot" class="sync-dot"></span>
-          </button>
-          <button id="toggle-right-btn" class="header-pill-btn" type="button">
-            Workspace
-            <span id="hub-total-count" class="hub-count-pill">0</span>
           </button>
         </div>
       </header>
@@ -638,6 +674,18 @@
               data-assistant-placeholder="Ask {name}..."
             ></textarea>
 
+            <button id="live-comms-btn" class="live-comms-btn" type="button" title="Live Comms (Hands-free two-way voice)" aria-pressed="false">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M2 10v3"></path>
+                <path d="M6 6v11"></path>
+                <path d="M10 3v18"></path>
+                <path d="M14 8v7"></path>
+                <path d="M18 5v13"></path>
+                <path d="M22 10v3"></path>
+              </svg>
+              <span class="live-comms-label">Live</span>
+            </button>
+
             <button id="mic-btn" class="mic-circle-btn" type="button" title="Voice input (STT)" aria-pressed="false">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path>
@@ -666,6 +714,7 @@
           <button class="hub-tab" type="button" data-tab="todo">Tasks</button>
           <button class="hub-tab" type="button" data-tab="notes">Notes</button>
           <button class="hub-tab" type="button" data-tab="vault">Vault</button>
+          <button class="hub-tab" type="button" data-tab="skills">Skills</button>
         </div>
         <button id="close-right-btn" class="subtle-icon-btn" type="button" title="Close workspace">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round">
@@ -772,6 +821,44 @@
           <span>Engineering PDFs, PPTX decks, code &amp; notes</span>
         </div>
         <div id="vault-list" class="hub-list"></div>
+      </div>
+
+      <!-- SKILLS & TOOLS MANAGER PANEL -->
+      <div id="panel-skills" class="hub-panel hidden">
+        <div class="section-bar">
+          <span class="section-title">Skills &amp; Tools</span>
+        </div>
+
+        <div class="skill-import-box">
+          <input id="skill-file-input" type="file" class="hidden" accept=".md,.txt,.json,.zip" multiple />
+          <div class="skill-import-actions">
+            <button id="skill-upload-btn" class="mini-btn" type="button">+ Import .md / .txt / .json / .zip</button>
+          </div>
+          <div class="hub-row">
+            <input id="skill-github-url" class="hub-input" type="url" placeholder="GitHub repo or SKILL.md URL..." />
+            <button id="skill-github-import-btn" class="mini-btn" type="button">Import</button>
+          </div>
+          <div id="skill-import-status" class="hud-field-hint hidden"></div>
+        </div>
+
+        <form id="skill-form" class="hub-form">
+          <input id="skill-name-input" class="hub-input" type="text" placeholder="Skill / tool name" required />
+          <input id="skill-desc-input" class="hub-input" type="text" placeholder="Short description (optional)" />
+          <textarea id="skill-instructions-input" class="hub-textarea" placeholder="Instructions / prompt rules for J.A.R.V.I.S..."></textarea>
+          <div class="hub-row">
+            <input id="skill-webhook-input" class="hub-input" type="url" placeholder="Webhook URL (optional)" />
+            <select id="skill-method-select" class="hub-select" style="max-width: 82px;">
+              <option value="POST">POST</option>
+              <option value="GET">GET</option>
+            </select>
+          </div>
+          <div class="hub-row">
+            <button id="skill-save-btn" class="hub-submit-btn" type="submit">Save Skill</button>
+            <button id="skill-cancel-edit-btn" class="mini-btn hidden" type="button">Cancel</button>
+          </div>
+        </form>
+
+        <div id="skills-list" class="hub-list"></div>
       </div>
     </aside>
   </section>

@@ -21,6 +21,8 @@ import {
   updateOfflineQueueIndicator
 } from "./ui.js";
 import { speakText, unlockSpeechSynthesis } from "./voice.js";
+import { getEnabledSkillsForPayload, renderSkills } from "./skills.js";
+import { retrieveVaultMemoryContext } from "./vault.js";
 import {
   saveLocalSnapshot,
   scheduleCloudSync,
@@ -1001,21 +1003,19 @@ if (document.readyState === "loading") {
 }
 
 function buildVaultContext(prompt) {
-  if (!state.vault.length) return "";
-  const terms = prompt.toLowerCase().split(/\W+/).filter((w) => w.length > 2);
-  const scored = state.vault.map((doc) => {
-    const hay = (doc.name + " " + doc.content).toLowerCase();
-    let score = 0;
-    terms.forEach((t) => {
-      if (hay.includes(t)) score += 1;
-    });
-    return { doc, score };
-  });
-  scored.sort((a, b) => b.score - a.score);
-  return scored
-    .slice(0, 3)
-    .map((s) => `[Vault: ${s.doc.name}]\n${s.doc.content.slice(0, 16000)}`)
-    .join("\n\n");
+  return retrieveVaultMemoryContext(prompt, state.vault, 5);
+}
+
+function stripSpokenTags(text) {
+  return String(text || "")
+    .replace(/<spoken>[\s\S]*?<\/spoken>\s*/gi, "")
+    .replace(/<spoken>[\s\S]*$/gi, "")
+    .trim();
+}
+
+function extractSpokenSummary(text) {
+  const m = String(text || "").match(/<spoken>([\s\S]*?)<\/spoken>/i);
+  return m && m[1] ? m[1].trim() : "";
 }
 
 let activeStreamController = null;
@@ -1284,7 +1284,8 @@ async function queryWorkerChat(payload, handlers = {}) {
   const reqHeaders = {
     "Content-Type": "application/json",
     Accept: "text/event-stream, application/json",
-    "X-Strict-Grounding": String(state.strictGrounding !== false)
+    "X-Strict-Grounding": String(state.strictGrounding !== false),
+    "X-Live-Comms": String(Boolean(state.liveComms))
   };
   if (state.uncensoredUrl) {
     reqHeaders["X-Uncensored-Url"] = state.uncensoredUrl;
@@ -1296,7 +1297,12 @@ async function queryWorkerChat(payload, handlers = {}) {
   const res = await fetch(`${base}/`, {
     method: "POST",
     headers: getAuthHeaders(reqHeaders),
-    body: JSON.stringify({ ...payload, stream: true }),
+    body: JSON.stringify({
+      ...payload,
+      skills: Array.isArray(payload?.skills) ? payload.skills : getEnabledSkillsForPayload(),
+      liveComms: Boolean(state.liveComms),
+      stream: true
+    }),
     signal
   });
 
@@ -1512,7 +1518,7 @@ export async function sendMessage(overrideText = null) {
     notes: state.notes.map((n) => ({ title: n.title, tag: n.tag || "Study" })),
     vaultCatalog: state.vault.map((v) => ({
       name: v.name,
-      detail: `${v.content.length.toLocaleString()} chars`
+      detail: `${(v.content ? v.content.length : v.size || 0).toLocaleString()} chars`
     }))
   };
 
@@ -1562,6 +1568,8 @@ export async function sendMessage(overrideText = null) {
   setHudState("thinking");
   let streamStarted = false;
   let rafId = null;
+  let rawStreamText = "";
+  let spokenTriggered = false;
 
   // ---- Voice envelope for HUD particle displacement during streaming ----
   // Each arriving token pulses the voice level up; it naturally decays in the
@@ -1596,12 +1604,25 @@ export async function sendMessage(overrideText = null) {
   };
 
   const handleStreamToken = (token) => {
+    rawStreamText += token;
+    if (!spokenTriggered && /<\/spoken>/i.test(rawStreamText)) {
+      const immediateSpoken = extractSpokenSummary(rawStreamText);
+      if (immediateSpoken) {
+        spokenTriggered = true;
+        if (state.liveComms || state.voiceOutput) {
+          speakText(immediateSpoken, { force: state.liveComms });
+        }
+      }
+    }
+    const visibleText = stripSpokenTags(rawStreamText);
+    pendingMsg.text = visibleText;
+    if (!visibleText) return;
+
     if (!streamStarted) {
       streamStarted = true;
       pendingMsg.pending = false;
       setHudState("responding");
     }
-    pendingMsg.text += token;
     _pulseHudVoice();
     if (!rafId) {
       rafId = requestAnimationFrame(flushTokenRender);
@@ -1637,6 +1658,8 @@ export async function sendMessage(overrideText = null) {
         attachment: cleanAttachments[0] || null,
         vaultContext,
         workspaceSnapshot,
+        skills: getEnabledSkillsForPayload(),
+        liveComms: Boolean(state.liveComms),
         needsTitle
       },
       {
@@ -1653,7 +1676,8 @@ export async function sendMessage(overrideText = null) {
     }
 
     pendingMsg.pending = false;
-    pendingMsg.text = data.reply || pendingMsg.text || "I didn't receive a valid response, sir.";
+    const rawFinalReply = data.reply || rawStreamText || pendingMsg.text || "I didn't receive a valid response, sir.";
+    pendingMsg.text = stripSpokenTags(rawFinalReply) || "I didn't receive a valid response, sir.";
     if (data.meta) {
       pendingMsg.meta = { ...(pendingMsg.meta || {}), ...data.meta };
     }
@@ -1670,6 +1694,8 @@ export async function sendMessage(overrideText = null) {
       const originalReply = pendingMsg.text;
       const originalMeta = pendingMsg.meta ? { ...pendingMsg.meta } : {};
       pendingMsg.text = "";
+      rawStreamText = "";
+      spokenTriggered = false;
       streamStarted = false;
       pendingMsg.meta = {
         ...originalMeta,
@@ -1696,7 +1722,7 @@ export async function sendMessage(overrideText = null) {
           rafId = null;
         }
         pendingMsg.pending = false;
-        pendingMsg.text = localData.reply || pendingMsg.text || originalReply;
+        pendingMsg.text = stripSpokenTags(localData.reply || pendingMsg.text) || originalReply;
         pendingMsg.meta = { ...(pendingMsg.meta || {}), ...(localData.meta || {}) };
         delete pendingMsg.meta.fallbackError;
       } catch (localErr) {
@@ -1743,10 +1769,16 @@ export async function sendMessage(overrideText = null) {
       renderTodos();
       renderNotes();
       renderCalendar();
+      renderSkills();
     }
 
-    if (pendingMsg.text) {
-      speakText(pendingMsg.text);
+    if (!spokenTriggered && (state.liveComms || state.voiceOutput)) {
+      const finalSpoken = data.meta?.spokenSummary || extractSpokenSummary(rawFinalReply);
+      const speechPayload = finalSpoken || pendingMsg.text;
+      if (speechPayload) {
+        spokenTriggered = true;
+        speakText(speechPayload, { force: state.liveComms });
+      }
     }
   } catch (err) {
     if (err.name === "AbortError") {
@@ -1815,6 +1847,7 @@ export async function executeConfirmedTool() {
       renderTodos();
       renderNotes();
       renderCalendar();
+      renderSkills();
     }
     if (conv) {
       conv.messages.push({
@@ -1876,6 +1909,8 @@ export async function flushOfflinePromptQueue() {
         attachment: item.attachments?.[0] || null,
         vaultContext: item.vaultContext || "",
         workspaceSnapshot: item.workspaceSnapshot || {},
+        skills: getEnabledSkillsForPayload(),
+        liveComms: Boolean(state.liveComms),
         needsTitle: Boolean(item.needsTitle)
       });
 
@@ -1918,7 +1953,7 @@ export async function flushOfflinePromptQueue() {
       const aiMsg = {
         id: uid(),
         role: "ai",
-        text: data.reply || "I didn't receive a valid response, sir.",
+        text: stripSpokenTags(data.reply || "") || "I didn't receive a valid response, sir.",
         meta: data.meta || undefined,
         citations: Array.isArray(data.citations) && data.citations.length ? data.citations : undefined,
         generatedImage: data.generatedImage || undefined,

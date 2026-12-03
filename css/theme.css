@@ -1804,16 +1804,253 @@ code[class*="language-"] {
    ============================================================================= */
 
 .brand-mark,
-.brand-mark-sm,
-.model-tag-dot {
+.brand-mark-sm {
   background: var(--accent) !important;
-  box-shadow: 0 0 8px var(--accent-glow);
+  color: var(--on-accent, #ffffff) !important;
 }
 
 .prompt-chip:hover,
 .new-chat-btn:hover,
 .header-pill-btn:hover {
   border-color: var(--accent);
+}
+
+/* Restrained Material 3 button & badge polish */
+.ai-telemetry-pill {
+  color: var(--text-secondary);
+  background: var(--bg-surface-hover);
+  border: 1px solid var(--border-hairline);
+}
+
+.ai-telemetry-pill.rerouted {
+  color: var(--amber-primary);
+  background: var(--amber-soft);
+  border-color: var(--amber-border);
+  box-shadow: none;
+}
+
+.ai-telemetry-pill.local-offline {
+  color: var(--emerald);
+  background: var(--emerald-soft);
+  border-color: var(--border-hairline);
+  box-shadow: none;
+}
+
+.verified-sources-drawer {
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-surface);
+  backdrop-filter: none;
+}
+
+.verified-sources-summary {
+  color: var(--text-primary);
+}
+
+.verified-sources-count,
+.verified-source-num {
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-color: var(--border-hairline);
+}
+
+.hud-settings-heading {
+  color: var(--accent);
+}
+
+.tunnel-ping-btn {
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+  background: var(--bg-surface-hover);
+}
+
+.tunnel-ping-btn:hover {
+  border-color: var(--accent);
+}
+
+/* Composer Live Comms Two-Way Mode Button */
+.live-comms-btn {
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border-hairline);
+  background: var(--bg-surface-hover);
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  font-family: inherit;
+  font-size: 0.72rem;
+  font-weight: 500;
+  cursor: pointer;
+  flex-shrink: 0;
+  white-space: nowrap;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+
+.live-comms-btn:hover:not(:disabled) {
+  color: var(--text-primary);
+  border-color: var(--accent);
+}
+
+.live-comms-btn.active {
+  color: var(--on-accent, #ffffff);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.live-comms-btn.is-bargein {
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+@media (max-width: 480px) {
+  .live-comms-btn .live-comms-label {
+    display: none;
+  }
+  .live-comms-btn {
+    width: 34px;
+    padding: 0;
+  }
+}
+
+/* System Diagnostics Modal */
+.diagnostics-card {
+  max-width: min(500px, 100%);
+}
+
+.diag-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.diag-row {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--bg-app);
+  border: 1px solid var(--border-hairline);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.diag-row-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.diag-name {
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.diag-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border-hairline);
+}
+
+.diag-badge.ok {
+  color: var(--emerald);
+  background: var(--emerald-soft);
+}
+
+.diag-badge.fail {
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+
+.diag-badge.warn {
+  color: var(--amber-primary);
+  background: var(--amber-soft);
+}
+
+.diag-detail {
+  font-size: 0.76rem;
+  color: var(--text-secondary);
+  line-height: 1.45;
+  word-break: break-word;
+}
+
+.diag-fix-box {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  font-size: 0.74rem;
+  color: var(--text-primary);
+  line-height: 1.45;
+}
+
+.diag-fix-box ol,
+.diag-fix-box ul {
+  margin: 4px 0 0 16px;
+}
+
+/* Skills & Tools Manager Panel */
+.skill-import-box {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  border-radius: 12px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.skill-import-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.skill-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.skill-meta-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.skill-source-pill {
+  font-size: 0.66rem;
+  font-weight: 500;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--bg-surface-hover);
+  border: 1px solid var(--border-hairline);
+  color: var(--text-secondary);
+}
+
+.skill-actions-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border-hairline);
+}
+
+.skill-btn-group {
+  display: flex;
+  gap: 6px;
+  align-items: center;
 }
 
 /* Compact Floating Voice HUD Overlay */

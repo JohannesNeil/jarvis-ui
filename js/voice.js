@@ -47,10 +47,15 @@ let toastTimer = null;
 let speechSessionId = 0;
 let keepAliveTimer = null;
 let sentenceWatchdogTimer = null;
+let liveCommsSilenceTimer = null;
+let androidMicPrimed = false;
 let ttsUnlocked = false;
 let cachedVoices = [];
 let isBraveBrowser =
   typeof navigator !== "undefined" && /Brave/i.test(navigator.userAgent || "");
+
+const LIVE_COMMS_SILENCE_MS = 1450;
+const WAKE_BARGE_IN_RE = /\b(jarvis|service|jarves|jarvas|jervis)\b/i;
 
 function $(id) {
   return document.getElementById(id);
@@ -173,11 +178,39 @@ function updateVoiceHudOverlay() {
   const welcome = $("welcome-view");
   const welcomeVisible =
     welcome && !welcome.classList.contains("hidden") && welcome.offsetParent !== null;
-  const shouldShow = (isListening || isSpeaking) && !welcomeVisible;
+  const shouldShow = (isListening || isSpeaking || state.liveComms) && !welcomeVisible;
   overlay.classList.toggle("hidden", !shouldShow);
+
+  const stateText = $("voice-hud-state-text");
+  if (stateText) {
+    if (isSpeaking) {
+      stateText.textContent = state.liveComms ? "LIVE • SPEAKING" : "SPEAKING";
+    } else if (isListening) {
+      stateText.textContent = state.liveComms ? "LIVE COMMS • LISTENING" : "LISTENING";
+    } else if (state.liveComms) {
+      stateText.textContent = "LIVE COMMS • STANDBY";
+    } else {
+      stateText.textContent = "CORE ONLINE";
+    }
+  }
 }
 
 function updateVoiceButtonsUI() {
+  const liveBtn = $("live-comms-btn");
+  if (liveBtn) {
+    liveBtn.classList.toggle("active", Boolean(state.liveComms));
+    liveBtn.setAttribute("aria-pressed", String(Boolean(state.liveComms)));
+    if (!SpeechRecognitionCtor) {
+      liveBtn.disabled = true;
+      liveBtn.title = "Live Comms unavailable in this browser";
+    } else {
+      liveBtn.disabled = false;
+      liveBtn.title = state.liveComms
+        ? "Live Comms active — tap to end hands-free session"
+        : "Live Comms (Hands-free two-way voice with auto-send)";
+    }
+  }
+
   const micBtn = $("mic-btn");
   if (micBtn) {
     micBtn.classList.toggle("is-listening", isListening);
@@ -448,10 +481,15 @@ export function speakText(rawText, options = {}) {
     clearTtsTimers();
     activeUtterance = null;
     isSpeaking = false;
+    finalTranscript = "";
+    interimTranscript = "";
     if (!isListening) {
       setHudState("idle");
     }
     updateVoiceButtonsUI();
+    if (state.liveComms && !isListening && !wantListening) {
+      startListening();
+    }
   };
 
   const speakNextSentence = () => {
@@ -571,6 +609,10 @@ function finalizeHoldSubmission() {
 
 export function stopListening({ fromHold = false } = {}) {
   wantListening = false;
+  if (liveCommsSilenceTimer) {
+    clearTimeout(liveCommsSilenceTimer);
+    liveCommsSilenceTimer = null;
+  }
   if (restartTimer) {
     clearTimeout(restartTimer);
     restartTimer = null;
@@ -610,9 +652,57 @@ export function stopListening({ fromHold = false } = {}) {
   updateVoiceButtonsUI();
 }
 
+function flushLiveCommsPrompt() {
+  if (liveCommsSilenceTimer) {
+    clearTimeout(liveCommsSilenceTimer);
+    liveCommsSilenceTimer = null;
+  }
+  if (!state.liveComms || state.isSending || isSpeaking) return;
+  if (interimTranscript) {
+    finalTranscript = (finalTranscript + " " + interimTranscript).trim();
+    interimTranscript = "";
+    writePromptTranscript();
+  }
+  const promptEl = $("prompt-input");
+  const text = (promptEl?.value || finalTranscript || "").trim();
+  if (!text) return;
+  basePromptText = "";
+  finalTranscript = "";
+  interimTranscript = "";
+  setVoiceStatusPill("Live Comms — sending...");
+  submitComposerIfReady();
+}
+
+function scheduleLiveCommsSilenceSubmit() {
+  if (liveCommsSilenceTimer) {
+    clearTimeout(liveCommsSilenceTimer);
+    liveCommsSilenceTimer = null;
+  }
+  if (!state.liveComms) return;
+  liveCommsSilenceTimer = setTimeout(() => {
+    liveCommsSilenceTimer = null;
+    flushLiveCommsPrompt();
+  }, LIVE_COMMS_SILENCE_MS);
+}
+
+async function primeAndroidMicIfNeeded() {
+  if (!isAndroidDevice() || androidMicPrimed) return true;
+  if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
+    return true;
+  }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    stream.getTracks().forEach((track) => track.stop());
+    androidMicPrimed = true;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function createRecognitionInstance() {
   const rec = new SpeechRecognitionCtor();
-  rec.continuous = true;
+  rec.continuous = !isAndroidDevice();
   rec.interimResults = true;
   rec.lang = navigator.language || "en-US";
 
@@ -626,7 +716,9 @@ function createRecognitionInstance() {
 
   rec.onaudiostart = () => {
     if (wantListening) {
-      setVoiceStatusPill("Listening — speak now");
+      setVoiceStatusPill(
+        state.liveComms ? "Live Comms — listening" : "Listening — speak now"
+      );
     }
   };
 
@@ -642,11 +734,42 @@ function createRecognitionInstance() {
         interim += transcript;
       }
     }
+
+    const combinedHeard = (finalized + " " + interim).trim();
+
+    // Prevent speaker self-echo while TTS is playing; only wake-word ("jarvis" / "service") barges in
+    if (isSpeaking) {
+      if (state.liveComms && WAKE_BARGE_IN_RE.test(combinedHeard)) {
+        stopSpeaking();
+        const liveBtn = $("live-comms-btn");
+        if (liveBtn) {
+          liveBtn.classList.add("is-bargein");
+          setTimeout(() => liveBtn.classList.remove("is-bargein"), 900);
+        }
+        const strippedAfterWake = combinedHeard
+          .replace(/^.*?\b(?:jarvis|service|jarves|jarvas|jervis)\b[,:\s]*/i, "")
+          .trim();
+        basePromptText = "";
+        finalTranscript = finalized ? strippedAfterWake : "";
+        interimTranscript = finalized ? "" : strippedAfterWake;
+        writePromptTranscript();
+        setVoiceStatusPill("Barge-in — listening");
+        if (strippedAfterWake) {
+          scheduleLiveCommsSilenceSubmit();
+        }
+      }
+      return;
+    }
+
     if (finalized) {
       finalTranscript = (finalTranscript + " " + finalized).trim();
     }
     interimTranscript = interim.trim();
     writePromptTranscript();
+
+    if (state.liveComms && (finalTranscript || interimTranscript).trim()) {
+      scheduleLiveCommsSilenceSubmit();
+    }
   };
 
   rec.onerror = (event) => {
@@ -691,10 +814,13 @@ function createRecognitionInstance() {
     recognitionStarting = false;
     recognitionActive = false;
     if (wantListening) {
-      if (interimTranscript) {
+      if (interimTranscript && !isSpeaking) {
         finalTranscript = (finalTranscript + " " + interimTranscript).trim();
         interimTranscript = "";
         writePromptTranscript();
+      }
+      if (state.liveComms && isAndroidDevice() && finalTranscript.trim() && !isSpeaking && !state.isSending) {
+        scheduleLiveCommsSilenceSubmit();
       }
       if (restartTimer) clearTimeout(restartTimer);
       restartTimer = setTimeout(() => {
@@ -737,7 +863,7 @@ function createRecognitionInstance() {
   return rec;
 }
 
-export function startListening() {
+export function startListening({ allowWhileSpeaking = false } = {}) {
   if (!SpeechRecognitionCtor) {
     showVoiceNotice(
       isBraveBrowser
@@ -750,8 +876,8 @@ export function startListening() {
   }
   if (isListening || wantListening) return true;
 
-  // Avoid feedback loop if TTS is currently speaking
-  if (isSpeaking) stopSpeaking();
+  // Avoid feedback loop if TTS is currently speaking (unless Live Comms wake-word barge-in is listening)
+  if (isSpeaking && !allowWhileSpeaking) stopSpeaking();
 
   const promptEl = $("prompt-input");
   basePromptText = promptEl ? promptEl.value.trimEnd() : "";
@@ -761,24 +887,69 @@ export function startListening() {
   wantListening = true;
   setVoiceStatusPill("Initializing mic...");
 
-  recognition = createRecognitionInstance();
-  try {
-    recognitionStarting = true;
-    recognition.start();
+  const beginRecognition = () => {
+    if (!wantListening) return false;
+    recognition = createRecognitionInstance();
+    try {
+      recognitionStarting = true;
+      recognition.start();
+      return true;
+    } catch {
+      recognitionStarting = false;
+      wantListening = false;
+      isListening = false;
+      setVoiceStatusPill("");
+      updateVoiceButtonsUI();
+      return false;
+    }
+  };
+
+  if (isAndroidDevice() && !androidMicPrimed && navigator.mediaDevices?.getUserMedia) {
+    primeAndroidMicIfNeeded().then((ok) => {
+      if (!ok) {
+        wantListening = false;
+        setVoiceStatusPill("");
+        showVoiceNotice("Microphone permission denied. Allow mic access in Android Chrome.", true);
+        updateVoiceButtonsUI();
+        return;
+      }
+      beginRecognition();
+    });
     return true;
-  } catch {
-    recognitionStarting = false;
-    wantListening = false;
-    isListening = false;
-    setVoiceStatusPill("");
-    updateVoiceButtonsUI();
-    return false;
   }
+
+  return beginRecognition();
+}
+
+export function setLiveCommsEnabled(enabled) {
+  const next = Boolean(enabled);
+  state.liveComms = next;
+  if (next) {
+    unlockSpeechSynthesis();
+    if (!isListening && !wantListening) {
+      const started = startListening({ allowWhileSpeaking: true });
+      if (!started) {
+        state.liveComms = false;
+      }
+    }
+  } else {
+    stopListening();
+    stopSpeaking();
+  }
+  updateVoiceButtonsUI();
+}
+
+export function toggleLiveComms() {
+  setLiveCommsEnabled(!state.liveComms);
 }
 
 export function toggleListening() {
-  if (isListening || wantListening) stopListening();
-  else startListening();
+  if (isListening || wantListening) {
+    if (state.liveComms) state.liveComms = false;
+    stopListening();
+  } else {
+    startListening();
+  }
 }
 
 export function initVoiceModule() {
@@ -819,6 +990,14 @@ export function initVoiceModule() {
     }
     setTimeout(notifyVoicesUpdated, 300);
     setTimeout(notifyVoicesUpdated, 1200);
+  }
+
+  const liveCommsBtn = $("live-comms-btn");
+  if (liveCommsBtn) {
+    liveCommsBtn.addEventListener("click", () => {
+      unlockSpeechSynthesis();
+      toggleLiveComms();
+    });
   }
 
   const micBtn = $("mic-btn");
@@ -943,6 +1122,7 @@ export function initVoiceModule() {
   const overlayStopBtn = $("voice-hud-stop-btn");
   if (overlayStopBtn) {
     overlayStopBtn.addEventListener("click", () => {
+      state.liveComms = false;
       stopListening();
       stopSpeaking();
     });

@@ -71,16 +71,23 @@ export function applyAssistantIdentity() {
 }
 
 export function applyAccentTheme(presetKey = state.accentTheme) {
-  const key = ACCENT_THEMES[presetKey] ? presetKey : "gold";
-  const preset = ACCENT_THEMES[key];
+  const key = ACCENT_THEMES[presetKey] ? presetKey : "blue";
+  const themeGroup = ACCENT_THEMES[key];
+  const palette =
+    themeGroup[state.theme === "light" ? "light" : "dark"] ||
+    themeGroup.dark ||
+    themeGroup;
   state.accentTheme = key;
   localStorage.setItem(STORAGE_KEYS.accentTheme, key);
 
   const rootStyle = document.documentElement.style;
-  rootStyle.setProperty("--accent", preset.accent);
-  rootStyle.setProperty("--accent-hover", preset.hover);
-  rootStyle.setProperty("--accent-soft", preset.soft);
-  rootStyle.setProperty("--accent-glow", preset.glow);
+  rootStyle.setProperty("--accent", palette.accent);
+  rootStyle.setProperty("--accent-hover", palette.hover);
+  rootStyle.setProperty("--accent-soft", palette.soft);
+  rootStyle.setProperty("--accent-glow", palette.glow);
+  if (palette.onAccent) {
+    rootStyle.setProperty("--on-accent", palette.onAccent);
+  }
 
   document.querySelectorAll(".accent-swatch-btn").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.accent === key);
@@ -127,12 +134,13 @@ export function applyTheme(theme) {
   localStorage.setItem(STORAGE_KEYS.theme, state.theme);
   const metaTheme = document.querySelector('meta[name="theme-color"]');
   if (metaTheme) {
-    metaTheme.setAttribute("content", state.theme === "dark" ? "#111215" : "#ffffff");
+    metaTheme.setAttribute("content", state.theme === "dark" ? "#131314" : "#FFFFFF");
   }
   const sunIcon = $("theme-icon-sun");
   const moonIcon = $("theme-icon-moon");
   if (sunIcon) sunIcon.classList.toggle("hidden", state.theme === "light");
   if (moonIcon) moonIcon.classList.toggle("hidden", state.theme === "dark");
+  applyAccentTheme(state.accentTheme);
 }
 
 export function syncBackdrop() {
@@ -172,7 +180,7 @@ export function openCommandHubTab(tabName) {
   document.querySelectorAll(".hub-tab").forEach((t) => {
     t.classList.toggle("active", t.dataset.tab === tabName);
   });
-  ["schedule", "todo", "notes", "vault"].forEach((name) => {
+  ["schedule", "todo", "notes", "vault", "skills"].forEach((name) => {
     const panel = $("panel-" + name);
     if (panel) panel.classList.toggle("hidden", name !== tabName);
   });
@@ -281,6 +289,243 @@ document.addEventListener("jarvis:voices-updated", () => {
   }
 });
 
+export function updateSyncStatusDetail(overrideText = "") {
+  const detailEl = $("sync-status-detail");
+  if (!detailEl) return;
+  if (overrideText) {
+    detailEl.textContent = overrideText;
+    return;
+  }
+  if (!state.syncPassphrase) {
+    detailEl.textContent = "Set a Sync Passphrase to enable cross-device KV sync";
+    return;
+  }
+  if (state.lastSyncedAt > 0) {
+    detailEl.textContent = `Last synced ${new Date(state.lastSyncedAt).toLocaleString()}`;
+  } else {
+    detailEl.textContent = "Passphrase set — ready to sync";
+  }
+}
+
+export function setEmblemHealthStatus(status = "ok", titleText = "") {
+  const dots = [$("header-emblem-dot"), $("sidebar-emblem-dot")].filter(Boolean);
+  dots.forEach((dot) => {
+    dot.classList.remove("degraded", "offline");
+    if (status === "offline") dot.classList.add("offline");
+    else if (status === "degraded") dot.classList.add("degraded");
+  });
+  if (titleText) {
+    [$("header-emblem-btn"), $("sidebar-emblem-btn")].filter(Boolean).forEach((btn) => {
+      btn.title = titleText;
+    });
+  }
+}
+
+function buildDiagnosticRowHtml({ name, status, badgeLabel, detail, fixSteps = [] }) {
+  const fixHtml =
+    fixSteps.length > 0
+      ? `<div class="diag-fix-box"><strong>How to fix:</strong><ol>${fixSteps
+          .map((s) => `<li>${escapeHtml(s)}</li>`)
+          .join("")}</ol></div>`
+      : "";
+  return (
+    `<div class="diag-row">` +
+      `<div class="diag-row-top">` +
+        `<span class="diag-name">${escapeHtml(name)}</span>` +
+        `<span class="diag-badge ${status}">${escapeHtml(badgeLabel)}</span>` +
+      `</div>` +
+      `<div class="diag-detail">${escapeHtml(detail)}</div>` +
+      fixHtml +
+    `</div>`
+  );
+}
+
+export async function runSystemDiagnostics({ probe = true, openModal = false } = {}) {
+  const listEl = $("diagnostics-list");
+  const summaryEl = $("diagnostics-summary");
+  const refreshBtn = $("diagnostics-refresh-btn");
+  if (openModal && listEl) {
+    listEl.innerHTML = `<div class="empty-hint">Running diagnostics...</div>`;
+  }
+  if (refreshBtn) refreshBtn.disabled = true;
+
+  const rows = [];
+  let overallHealth = "ok";
+  const online = typeof navigator === "undefined" ? true : navigator.onLine;
+
+  if (!online) {
+    overallHealth = "offline";
+    rows.push({
+      name: "Browser Network",
+      status: "fail",
+      badgeLabel: "Offline",
+      detail: "Your device is currently offline. Prompts will queue or use Local Ollama if configured.",
+      fixSteps: [
+        "Reconnect to Wi-Fi or mobile data.",
+        "Or enable Direct Local Mode in Settings with a running Local Ollama server."
+      ]
+    });
+  }
+
+  let workerData = null;
+  if (online && hasValidSession()) {
+    const base = (state.apiUrl || DEFAULT_WORKER_URL).replace(/\/+$/, "");
+    try {
+      const res = await fetch(`${base}/diagnostics${probe ? "?probe=1" : ""}`, {
+        method: "GET",
+        headers: getAuthHeaders()
+      });
+      if (res.ok) {
+        workerData = await res.json().catch(() => null);
+      } else {
+        overallHealth = "degraded";
+        rows.push({
+          name: "Cloudflare Worker",
+          status: "fail",
+          badgeLabel: `HTTP ${res.status}`,
+          detail: `Worker responded with HTTP ${res.status}.`,
+          fixSteps: [
+            "Check the Worker Endpoint URL in Settings.",
+            res.status === 401
+              ? "Sign out and sign back in with your passcode to refresh your session token."
+              : "Run `npm run deploy` inside jarvis-brain/ and verify Worker logs."
+          ]
+        });
+      }
+    } catch (err) {
+      overallHealth = "offline";
+      rows.push({
+        name: "Cloudflare Worker",
+        status: "fail",
+        badgeLabel: "Unreachable",
+        detail: err?.message || "Could not connect to Worker URL.",
+        fixSteps: [
+          "Verify your Cloudflare Worker URL in Settings.",
+          "Check internet connectivity or Worker deployment status."
+        ]
+      });
+    }
+  } else if (online && !hasValidSession()) {
+    overallHealth = "degraded";
+    rows.push({
+      name: "Cloudflare Worker",
+      status: "warn",
+      badgeLabel: "Signed Out",
+      detail: "Sign in with your workspace passcode to run authenticated backend diagnostics.",
+      fixSteps: ["Enter your passcode on the login screen."]
+    });
+  }
+
+  if (workerData) {
+    rows.push({
+      name: "Cloudflare Worker",
+      status: workerData.worker?.ok ? "ok" : "fail",
+      badgeLabel: workerData.worker?.ok ? "Online" : "Error",
+      detail: workerData.worker?.detail || "Worker reachable"
+    });
+
+    const llmOk = Boolean(workerData.primaryLlm?.ok);
+    if (!llmOk) overallHealth = "degraded";
+    rows.push({
+      name: "Primary Cloud LLM (Groq / Gemini / Cerebras)",
+      status: llmOk ? "ok" : "fail",
+      badgeLabel: llmOk ? "Healthy" : "Action Needed",
+      detail: workerData.primaryLlm?.detail || "Unknown status",
+      fixSteps: llmOk
+        ? []
+        : [
+            "Ensure valid GROQ_API_KEY or GEMINI_API_KEY secrets are set on the Worker.",
+            "In jarvis-brain/, run `npx wrangler secret put GROQ_API_KEY` or `npx wrangler secret put GEMINI_API_KEY`.",
+            "Verify the key has no accidental quotes or spaces."
+          ]
+    });
+
+    const kv = workerData.kvSync || {};
+    const kvStatus = kv.ok && kv.configured ? "ok" : kv.bindingPresent ? "warn" : "fail";
+    rows.push({
+      name: "KV Cloud Sync (JARVIS_SYNC)",
+      status: kvStatus,
+      badgeLabel: kv.ok && kv.configured ? "Synced" : kv.bindingPresent ? "Passphrase Unset" : "Missing Binding",
+      detail: kv.detail || "No KV sync telemetry",
+      fixSteps:
+        kvStatus === "ok"
+          ? []
+          : !kv.bindingPresent
+          ? [
+              "Add the `JARVIS_SYNC` KV namespace binding in jarvis-brain/wrangler.jsonc.",
+              "Redeploy jarvis-brain with `npm run deploy`."
+            ]
+          : [
+              "Open Settings → Cross-Device KV Cloud Sync and enter a shared Sync Passphrase.",
+              "Click Save Settings to sync Study Vault, Skills, Notes, Schedule, and Tasks across devices."
+            ]
+    });
+
+    const gh = workerData.githubVault || {};
+    rows.push({
+      name: "GitHub Encrypted Vault",
+      status: gh.ok ? "ok" : "warn",
+      badgeLabel: gh.ok ? "Configured" : "Optional",
+      detail: gh.detail || "Optional when KV Cloud Sync is enabled."
+    });
+  }
+
+  const cleanLocal = sanitizeLocalOllamaUrl(state.localOllamaUrl);
+  rows.push({
+    name: "Local Ollama Fallback",
+    status: cleanLocal ? "ok" : "warn",
+    badgeLabel: cleanLocal ? "Configured" : "Unset",
+    detail: cleanLocal
+      ? `${cleanLocal}/v1/chat/completions (Model: ${state.localOllamaModel || DEFAULT_LOCAL_OLLAMA_MODEL})`
+      : "No local Ollama URL configured.",
+    fixSteps: cleanLocal
+      ? []
+      : ["Optional: Set Local Ollama URL (e.g. http://127.0.0.1:11434) in Settings for automatic refusal/offline fallback."]
+  });
+
+  if (state.uncensoredUrl) {
+    rows.push({
+      name: "Uncensored Tunnel",
+      status: "ok",
+      badgeLabel: "Configured",
+      detail: `${state.uncensoredUrl}${state.uncensoredModel ? ` (${state.uncensoredModel})` : ""}`
+    });
+  }
+
+  setEmblemHealthStatus(
+    overallHealth,
+    overallHealth === "ok"
+      ? "System Diagnostics: All core services online (click to inspect)"
+      : "System Diagnostics: Issue detected (click to inspect)"
+  );
+
+  if (summaryEl) {
+    summaryEl.textContent =
+      overallHealth === "ok"
+        ? "All core subsystems are operational."
+        : "One or more subsystems need attention — see fix steps below.";
+  }
+  if (listEl) {
+    listEl.innerHTML = rows.map(buildDiagnosticRowHtml).join("");
+  }
+  if (refreshBtn) refreshBtn.disabled = false;
+  return overallHealth;
+}
+
+export function openDiagnosticsModal() {
+  const modal = $("diagnostics-modal");
+  if (!modal) return;
+  modal.classList.remove("hidden");
+  const body = modal.querySelector(".dialog-card-body");
+  if (body) body.scrollTop = 0;
+  runSystemDiagnostics({ probe: true, openModal: true });
+}
+
+export function closeDiagnosticsModal() {
+  const modal = $("diagnostics-modal");
+  if (modal) modal.classList.add("hidden");
+}
+
 export function openServerModal() {
   const input = $("server-url-input");
   const tunnelUrlInput = $("tunnel-url-input");
@@ -289,6 +534,7 @@ export function openServerModal() {
   const directLocalToggle = $("direct-local-toggle");
   const localUrlInput = $("local-ollama-url-input");
   const localModelInput = $("local-ollama-model-input");
+  const syncPassInput = $("sync-passphrase-input");
   const rebrandAssistantInput = $("rebrand-assistant-input");
   const rebrandCallsignInput = $("rebrand-callsign-input");
   const voiceOutputToggle = $("voice-output-toggle");
@@ -300,6 +546,8 @@ export function openServerModal() {
   if (directLocalToggle) directLocalToggle.checked = Boolean(state.directLocalMode);
   if (localUrlInput) localUrlInput.value = sanitizeLocalOllamaUrl(state.localOllamaUrl);
   if (localModelInput) localModelInput.value = state.localOllamaModel || DEFAULT_LOCAL_OLLAMA_MODEL;
+  if (syncPassInput) syncPassInput.value = state.syncPassphrase || "";
+  updateSyncStatusDetail();
   if (rebrandAssistantInput) rebrandAssistantInput.value = state.assistantName || DEFAULT_ASSISTANT_NAME;
   if (rebrandCallsignInput) rebrandCallsignInput.value = state.operatorCallsign || DEFAULT_OPERATOR_CALLSIGN;
   if (voiceOutputToggle) voiceOutputToggle.checked = Boolean(state.voiceOutput);
@@ -330,18 +578,20 @@ export function saveServerSettings() {
   const nextLocalUrl = rawLocalUrl ? sanitizeLocalOllamaUrl(rawLocalUrl) : "";
   const nextLocalModel =
     ($("local-ollama-model-input")?.value || "").trim() || DEFAULT_LOCAL_OLLAMA_MODEL;
+  const nextSyncPassphrase = ($("sync-passphrase-input")?.value || "").trim();
   const nextAssistantName =
     ($("rebrand-assistant-input")?.value || "").trim() || DEFAULT_ASSISTANT_NAME;
   const nextOperatorCallsign =
     ($("rebrand-callsign-input")?.value || "").trim() || DEFAULT_OPERATOR_CALLSIGN;
   const activeSwatch = document.querySelector(".accent-swatch-btn.active");
-  const nextAccent = activeSwatch?.dataset.accent || state.accentTheme || "gold";
+  const nextAccent = activeSwatch?.dataset.accent || state.accentTheme || "blue";
   const nextVoiceOutput = Boolean($("voice-output-toggle")?.checked);
   const nextVoiceUri = ($("voice-select")?.value || "").trim();
 
   const localUrlInput = $("local-ollama-url-input");
   if (localUrlInput) localUrlInput.value = nextLocalUrl;
 
+  const prevSyncPass = state.syncPassphrase;
   state.apiUrl = nextUrl;
   state.uncensoredUrl = nextTunnelUrl;
   state.uncensoredModel = nextTunnelModel;
@@ -349,6 +599,7 @@ export function saveServerSettings() {
   state.directLocalMode = nextDirectLocal;
   state.localOllamaUrl = nextLocalUrl;
   state.localOllamaModel = nextLocalModel;
+  state.syncPassphrase = nextSyncPassphrase;
   state.assistantName = nextAssistantName;
   state.operatorCallsign = nextOperatorCallsign;
 
@@ -359,6 +610,7 @@ export function saveServerSettings() {
   localStorage.setItem(STORAGE_KEYS.directLocalMode, String(state.directLocalMode));
   localStorage.setItem(STORAGE_KEYS.localOllamaUrl, state.localOllamaUrl);
   localStorage.setItem(STORAGE_KEYS.localOllamaModel, state.localOllamaModel);
+  localStorage.setItem(STORAGE_KEYS.syncPassphrase, state.syncPassphrase);
   localStorage.setItem(STORAGE_KEYS.assistantName, state.assistantName);
   localStorage.setItem(STORAGE_KEYS.operatorCallsign, state.operatorCallsign);
 
@@ -366,7 +618,11 @@ export function saveServerSettings() {
   applyAssistantIdentity();
   applyAccentTheme(nextAccent);
   setVoiceOutputEnabled(nextVoiceOutput);
+  updateSyncStatusDetail();
   closeServerModal();
+  if (state.syncPassphrase && state.syncPassphrase !== prevSyncPass) {
+    document.dispatchEvent(new CustomEvent("jarvis:sync-requested"));
+  }
 }
 
 export async function pingTunnelEndpoint() {
@@ -518,7 +774,7 @@ function getDynamicWarmupList() {
       badge: "Vault Checkpoint",
       badgeClass: "purple",
       question: `Technical review from your indexed vault material "${topDoc.name}". Test your conceptual understanding of core algorithms, architectural patterns, and formulas.`,
-      hint: `Indexed document (${topDoc.content.length.toLocaleString()} characters). Active recall cements technical proficiency.`,
+      hint: `Indexed document (${(topDoc.content ? topDoc.content.length : topDoc.size || 0).toLocaleString()} characters). Active recall cements technical proficiency.`,
       prompt: `Quiz me on key principles, formulas, and technical details from my Study Vault document "${topDoc.name}". Provide 3 progressive technical questions with solutions.`,
       actionLabel: "Quiz from Vault"
     });

@@ -462,8 +462,8 @@
   height: 34px;
   border-radius: 50%;
   border: none;
-  background: var(--blue-primary);
-  color: #ffffff;
+  background: var(--accent);
+  color: var(--on-accent, #ffffff);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -471,7 +471,7 @@
   flex-shrink: 0;
 }
 
-#send-btn:hover { background: var(--blue-hover); }
+#send-btn:hover { background: var(--accent-hover); }
 #send-btn:disabled {
   background: var(--bg-surface-hover);
   color: var(--text-muted);

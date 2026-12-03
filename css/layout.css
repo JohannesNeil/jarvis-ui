@@ -31,25 +31,13 @@
   width: 30px;
   height: 30px;
   border-radius: 9px;
-  background: var(--blue-primary);
+  background: var(--accent);
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #ffffff;
+  color: var(--on-accent, #ffffff);
   position: relative;
   flex-shrink: 0;
-}
-
-.brand-mark::after {
-  content: "";
-  position: absolute;
-  top: -2px;
-  right: -2px;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--amber-primary);
-  border: 2px solid var(--bg-surface);
 }
 
 .login-card h1 {
@@ -85,8 +73,8 @@
 }
 
 .login-input:focus {
-  border-color: var(--blue-primary);
-  box-shadow: 0 0 0 3px var(--blue-soft);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
 .login-btn {
@@ -94,15 +82,15 @@
   height: 42px;
   border-radius: 10px;
   border: none;
-  background: var(--blue-primary);
-  color: #ffffff;
+  background: var(--accent);
+  color: var(--on-accent, #ffffff);
   font-family: inherit;
   font-size: 0.9rem;
   font-weight: 500;
   cursor: pointer;
 }
 
-.login-btn:hover { background: var(--blue-hover); }
+.login-btn:hover { background: var(--accent-hover); }
 .login-btn:disabled { opacity: 0.55; cursor: not-allowed; }
 
 .login-meta-row {
@@ -188,27 +176,56 @@
 }
 
 .brand-mark-sm {
-  width: 22px;
-  height: 22px;
-  border-radius: 6px;
-  background: var(--blue-primary);
-  display: flex;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  background: var(--accent);
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: #ffffff;
+  color: var(--on-accent, #ffffff);
   position: relative;
+  flex-shrink: 0;
 }
 
-.brand-mark-sm::after {
-  content: "";
+.emblem-status-dot {
   position: absolute;
-  top: -2px;
-  right: -2px;
-  width: 6px;
-  height: 6px;
+  top: -3px;
+  right: -3px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
-  background: var(--amber-primary);
-  border: 1.5px solid var(--bg-sidebar);
+  background: var(--emerald);
+  border: 2px solid var(--bg-app);
+  transition: background 0.2s ease, transform 0.2s ease;
+}
+
+#left-sidebar .emblem-status-dot {
+  border-color: var(--bg-sidebar);
+}
+
+.emblem-status-dot.degraded,
+.emblem-status-dot.offline {
+  background: #ef4444;
+}
+
+.emblem-trigger-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 4px 8px 4px 4px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-primary);
+  cursor: pointer;
+  min-width: 0;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+
+.emblem-trigger-btn:hover {
+  background: var(--bg-surface-hover);
+  border-color: var(--border-hairline);
 }
 
 .subtle-icon-btn {

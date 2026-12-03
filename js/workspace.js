@@ -1,4 +1,4 @@
-import { ASSISTANT_NAME, state, uid } from "./state.js";
+import { ASSISTANT_NAME, state, uid, recordDeletedSyncId } from "./state.js";
 import { escapeHtml } from "./markdown.js";
 import { $, copyToClipboard, updateWelcomeBriefing } from "./ui.js";
 import { scheduleCloudSync } from "./sync.js";
@@ -24,11 +24,13 @@ export function updateCounts() {
   const tOpen = state.todos.filter((t) => !t.done).length;
   const n = state.notes.length;
   const v = state.vault.length;
-  $("nav-sched-count").textContent = sOpen;
-  $("nav-todo-count").textContent = tOpen;
-  $("nav-notes-count").textContent = n;
-  $("nav-vault-count").textContent = v;
-  $("hub-total-count").textContent = sOpen + tOpen + n + v;
+  const sk = (state.skills || []).filter((s) => s && s.enabled !== false).length;
+  if ($("nav-sched-count")) $("nav-sched-count").textContent = sOpen;
+  if ($("nav-todo-count")) $("nav-todo-count").textContent = tOpen;
+  if ($("nav-notes-count")) $("nav-notes-count").textContent = n;
+  if ($("nav-vault-count")) $("nav-vault-count").textContent = v;
+  if ($("nav-skills-count")) $("nav-skills-count").textContent = sk;
+  if ($("hub-total-count")) $("hub-total-count").textContent = sOpen + tOpen + n + v + sk;
   if (typeof updateWelcomeBriefing === "function") updateWelcomeBriefing();
 }
 
@@ -64,10 +66,12 @@ export function renderSchedule() {
     card.querySelector(".todo-check").addEventListener("change", (e) => {
       item.done = e.target.checked;
       item.completedBy = e.target.checked ? "user" : null;
+      item.updatedAt = Date.now();
       scheduleCloudSync();
       renderSchedule();
     });
     card.querySelector(".mini-del").addEventListener("click", () => {
+      recordDeletedSyncId(item.id);
       state.schedule = state.schedule.filter((x) => x.id !== item.id);
       scheduleCloudSync();
       renderSchedule();
@@ -156,12 +160,14 @@ function createTodoCard(rawItem) {
   card.querySelector(".todo-check").addEventListener("change", (e) => {
     item.done = e.target.checked;
     item.completedBy = e.target.checked ? "user" : null;
+    item.updatedAt = Date.now();
     scheduleCloudSync();
     renderTodos();
     renderCalendar();
   });
   card.querySelector(".mini-del").addEventListener("click", (e) => {
     e.stopPropagation();
+    recordDeletedSyncId(item.id);
     state.todos = state.todos.filter((x) => x.id !== item.id);
     scheduleCloudSync();
     renderTodos();
@@ -529,6 +535,7 @@ function initBatch7Workspace() {
       .filter(Boolean);
     target.notes = $("task-detail-notes").value || "";
     target.subtasks = detailDraftSubtasks.map((s) => ({ ...s }));
+    target.updatedAt = Date.now();
     closeTaskDetailModal();
     scheduleCloudSync();
     renderTodos();
@@ -537,6 +544,7 @@ function initBatch7Workspace() {
 
   $("task-detail-delete-btn")?.addEventListener("click", () => {
     if (!activeDetailTaskId) return;
+    recordDeletedSyncId(activeDetailTaskId);
     state.todos = state.todos.filter((t) => t.id !== activeDetailTaskId);
     closeTaskDetailModal();
     scheduleCloudSync();
@@ -573,6 +581,7 @@ export function renderNotes() {
       copyToClipboard(`${note.title}\n\n${noteText}`, e.target, "Copy");
     });
     card.querySelector(".mini-del").addEventListener("click", () => {
+      recordDeletedSyncId(note.id);
       state.notes = state.notes.filter((x) => x.id !== note.id);
       scheduleCloudSync();
       renderNotes();
@@ -599,6 +608,7 @@ export function renderVault() {
       `</div>` +
       `<div class="kv-row"><span>${doc.content ? doc.content.length.toLocaleString() : (doc.size || 0).toLocaleString()} chars${chunkInfo}</span><button class="mini-del" type="button">&times;</button></div>`;
     card.querySelector(".mini-del").addEventListener("click", async () => {
+      recordDeletedSyncId(doc.id);
       state.vault = state.vault.filter((x) => x.id !== doc.id);
       scheduleCloudSync();
       renderVault();

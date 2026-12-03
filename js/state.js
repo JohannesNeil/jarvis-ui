@@ -7,33 +7,73 @@ export const DEFAULT_LOCAL_OLLAMA_MODEL = "huihui_ai/qwen3.5-abliterated:2B";
 export const MAX_FILE_CHARS = 180000;
 
 export const ACCENT_THEMES = {
+  blue: {
+    label: "Gemini Soft Blue",
+    dark: {
+      accent: "#A8C7FA",
+      hover: "#8AB4F8",
+      soft: "rgba(168, 199, 250, 0.14)",
+      glow: "rgba(168, 199, 250, 0.24)",
+      onAccent: "#062E6F"
+    },
+    light: {
+      accent: "#0B57D0",
+      hover: "#0842A0",
+      soft: "rgba(11, 87, 208, 0.10)",
+      glow: "rgba(11, 87, 208, 0.20)",
+      onAccent: "#FFFFFF"
+    }
+  },
   gold: {
-    label: "Imperial Gold",
-    accent: "#f59e0b",
-    hover: "#d97706",
-    soft: "rgba(245, 158, 11, 0.14)",
-    glow: "rgba(245, 158, 11, 0.36)"
+    label: "Muted Gold",
+    dark: {
+      accent: "#D4B46A",
+      hover: "#C3A054",
+      soft: "rgba(212, 180, 106, 0.14)",
+      glow: "rgba(212, 180, 106, 0.24)",
+      onAccent: "#131314"
+    },
+    light: {
+      accent: "#8A6818",
+      hover: "#705310",
+      soft: "rgba(138, 104, 24, 0.10)",
+      glow: "rgba(138, 104, 24, 0.18)",
+      onAccent: "#FFFFFF"
+    }
   },
-  cyan: {
-    label: "Arc Cyan",
-    accent: "#38bdf8",
-    hover: "#0284c7",
-    soft: "rgba(56, 189, 248, 0.14)",
-    glow: "rgba(56, 189, 248, 0.36)"
-  },
-  crimson: {
-    label: "Crimson Mark",
-    accent: "#ef4444",
-    hover: "#dc2626",
-    soft: "rgba(239, 68, 68, 0.14)",
-    glow: "rgba(239, 68, 68, 0.36)"
+  slate: {
+    label: "Monochrome",
+    dark: {
+      accent: "#E3E3E3",
+      hover: "#C4C7C5",
+      soft: "rgba(227, 227, 227, 0.12)",
+      glow: "rgba(227, 227, 227, 0.18)",
+      onAccent: "#131314"
+    },
+    light: {
+      accent: "#1F1F1F",
+      hover: "#3C4043",
+      soft: "rgba(31, 31, 31, 0.08)",
+      glow: "rgba(31, 31, 31, 0.14)",
+      onAccent: "#FFFFFF"
+    }
   },
   emerald: {
-    label: "Emerald Matrix",
-    accent: "#10b981",
-    hover: "#059669",
-    soft: "rgba(16, 185, 129, 0.14)",
-    glow: "rgba(16, 185, 129, 0.36)"
+    label: "Sage Emerald",
+    dark: {
+      accent: "#6DD58C",
+      hover: "#52C273",
+      soft: "rgba(109, 213, 140, 0.14)",
+      glow: "rgba(109, 213, 140, 0.22)",
+      onAccent: "#072B12"
+    },
+    light: {
+      accent: "#146C2E",
+      hover: "#0F5223",
+      soft: "rgba(20, 108, 46, 0.10)",
+      glow: "rgba(20, 108, 46, 0.18)",
+      onAccent: "#FFFFFF"
+    }
   }
 };
 
@@ -54,6 +94,9 @@ export const STORAGE_KEYS = {
   directLocalMode: "jarvis_direct_local_mode",
   localOllamaUrl: "jarvis_local_ollama_url",
   localOllamaModel: "jarvis_local_ollama_model",
+  syncPassphrase: "jarvis_sync_passphrase_v1",
+  lastSyncedAt: "jarvis_last_synced_at_v1",
+  deletedSyncIds: "jarvis_deleted_sync_ids_v1",
   conversations: "jarvis_conversations_v3",
   activeConvId: "jarvis_active_conv_v3",
   schedule: "jarvis_schedule_v3",
@@ -135,7 +178,9 @@ export const state = {
   theme: localStorage.getItem(STORAGE_KEYS.theme) || "dark",
   assistantName: (localStorage.getItem(STORAGE_KEYS.assistantName) || DEFAULT_ASSISTANT_NAME).trim() || DEFAULT_ASSISTANT_NAME,
   operatorCallsign: (localStorage.getItem(STORAGE_KEYS.operatorCallsign) || DEFAULT_OPERATOR_CALLSIGN).trim() || DEFAULT_OPERATOR_CALLSIGN,
-  accentTheme: localStorage.getItem(STORAGE_KEYS.accentTheme) || "gold",
+  accentTheme: ACCENT_THEMES[localStorage.getItem(STORAGE_KEYS.accentTheme)]
+    ? localStorage.getItem(STORAGE_KEYS.accentTheme)
+    : "blue",
   voiceOutput: localStorage.getItem(STORAGE_KEYS.voiceOutput) === "true",
   voiceUri: (localStorage.getItem(STORAGE_KEYS.voiceUri) || "").trim(),
   uncensoredUrl: (localStorage.getItem(STORAGE_KEYS.uncensoredUrl) || "").trim(),
@@ -146,6 +191,10 @@ export const state = {
   localOllamaModel: (
     localStorage.getItem(STORAGE_KEYS.localOllamaModel) || DEFAULT_LOCAL_OLLAMA_MODEL
   ).trim(),
+  syncPassphrase: (localStorage.getItem(STORAGE_KEYS.syncPassphrase) || "").trim(),
+  lastSyncedAt: Number(localStorage.getItem(STORAGE_KEYS.lastSyncedAt) || 0),
+  deletedSyncIds: {},
+  liveComms: false,
   conversations: [],
   activeConvId: localStorage.getItem(STORAGE_KEYS.activeConvId) || "",
   schedule: [],
@@ -180,7 +229,22 @@ export function getAuthHeaders(extra = {}) {
   if (state.vaultKeyB64) {
     headers["X-Vault-Key"] = state.vaultKeyB64;
   }
+  if (state.syncPassphrase) {
+    headers["X-Sync-Passphrase"] = state.syncPassphrase;
+  }
   return headers;
+}
+
+export function recordDeletedSyncId(id) {
+  const cleanId = String(id || "").trim();
+  if (!cleanId) return;
+  if (!state.deletedSyncIds || typeof state.deletedSyncIds !== "object") {
+    state.deletedSyncIds = {};
+  }
+  state.deletedSyncIds[cleanId] = Date.now();
+  try {
+    localStorage.setItem(STORAGE_KEYS.deletedSyncIds, JSON.stringify(state.deletedSyncIds));
+  } catch {}
 }
 
 // Derive deterministic 256-bit AES-GCM key locally from passcode (never sent as passcode)
@@ -221,6 +285,11 @@ export function loadLocalData() {
     state.vault = JSON.parse(localStorage.getItem(STORAGE_KEYS.vault) || "[]");
     const parsedQueue = JSON.parse(localStorage.getItem(STORAGE_KEYS.offlinePromptQueue) || "[]");
     state.offlineQueue = Array.isArray(parsedQueue) ? parsedQueue : [];
+    const parsedDeleted = JSON.parse(localStorage.getItem(STORAGE_KEYS.deletedSyncIds) || "{}");
+    state.deletedSyncIds =
+      parsedDeleted && typeof parsedDeleted === "object" && !Array.isArray(parsedDeleted)
+        ? parsedDeleted
+        : {};
   } catch {
     state.conversations = [];
     state.schedule = [];
@@ -229,6 +298,7 @@ export function loadLocalData() {
     state.skills = [];
     state.vault = [];
     state.offlineQueue = [];
+    state.deletedSyncIds = {};
   }
 }
 

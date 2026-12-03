@@ -26,13 +26,18 @@ import {
   closeServerModal,
   saveServerSettings,
   pingTunnelEndpoint,
-  updateWelcomeBriefing
+  updateWelcomeBriefing,
+  openDiagnosticsModal,
+  closeDiagnosticsModal,
+  runSystemDiagnostics
 } from "./ui.js";
 import {
   registerSyncCallbacks,
   pullCloudWorkspace,
   scheduleCloudSync,
-  pushCloudWorkspace
+  pushCloudWorkspace,
+  syncKvWorkspace,
+  pushVaultDoc
 } from "./sync.js";
 import {
   updateCounts,
@@ -41,6 +46,8 @@ import {
   renderNotes,
   renderVault
 } from "./workspace.js";
+import { initSkillsManager, renderSkills } from "./skills.js";
+import { indexVaultDocument } from "./vault.js";
 import {
   setChatUnauthorizedHandler,
   getActiveConversation,
@@ -63,6 +70,7 @@ function renderAllViews() {
   renderTodos();
   renderNotes();
   renderVault();
+  renderSkills();
   updateCounts();
   if (typeof updateWelcomeBriefing === "function") updateWelcomeBriefing();
 }
@@ -87,6 +95,7 @@ function enterWorkspace() {
     $("left-sidebar").classList.remove("collapsed");
   }
   renderAllViews();
+  runSystemDiagnostics({ probe: false, openModal: false });
 }
 
 async function handleIncomingFile(file) {
@@ -115,11 +124,19 @@ document.addEventListener("DOMContentLoaded", async () => {
   setChatUnauthorizedHandler(signOutWithReason);
 
   loadLocalData();
+  if (Array.isArray(state.vault) && state.vault.length) {
+    state.vault = state.vault.map((doc) =>
+      doc && doc.content && (!Array.isArray(doc.chunks) || !doc.chunks.length)
+        ? indexVaultDocument({ id: doc.id || uid(), name: doc.name, content: doc.content })
+        : doc
+    );
+  }
   applyAssistantIdentity();
   applyAccentTheme(state.accentTheme);
   applyTheme(state.theme);
   updateOfflineQueueIndicator();
   initVoiceModule();
+  initSkillsManager();
 
   window.addEventListener("online", () => {
     flushOfflinePromptQueue();
@@ -193,7 +210,27 @@ document.addEventListener("DOMContentLoaded", async () => {
   });
 
   $("logout-btn").addEventListener("click", () => signOutWithReason(""));
-  $("sync-now-btn").addEventListener("click", () => pullCloudWorkspace());
+  $("sync-now-btn")?.addEventListener("click", () => pullCloudWorkspace());
+  $("sync-now-modal-btn")?.addEventListener("click", async () => {
+    const passInput = $("sync-passphrase-input");
+    if (passInput) {
+      state.syncPassphrase = passInput.value.trim();
+      localStorage.setItem(STORAGE_KEYS.syncPassphrase, state.syncPassphrase);
+    }
+    await syncKvWorkspace({ render: true });
+  });
+
+  /* System Diagnostics Modal */
+  $("header-emblem-btn")?.addEventListener("click", openDiagnosticsModal);
+  $("sidebar-emblem-btn")?.addEventListener("click", openDiagnosticsModal);
+  $("diagnostics-close-btn")?.addEventListener("click", closeDiagnosticsModal);
+  $("diagnostics-x-btn")?.addEventListener("click", closeDiagnosticsModal);
+  $("diagnostics-refresh-btn")?.addEventListener("click", () =>
+    runSystemDiagnostics({ probe: true, openModal: true })
+  );
+  $("diagnostics-modal")?.addEventListener("click", (e) => {
+    if (e.target === $("diagnostics-modal")) closeDiagnosticsModal();
+  });
 
   /* Destructive Tool Confirmation Modal */
   $("confirm-tool-cancel-btn").addEventListener("click", () => {
@@ -244,7 +281,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     else closeLeftSidebar();
   });
   $("collapse-left-btn").addEventListener("click", closeLeftSidebar);
-  $("toggle-right-btn").addEventListener("click", () => {
+  $("toggle-right-btn")?.addEventListener("click", () => {
     if ($("right-sidebar").classList.contains("collapsed")) openRightSidebar();
     else closeRightSidebar();
   });
@@ -337,7 +374,8 @@ document.addEventListener("DOMContentLoaded", async () => {
       time: $("sched-time").value.trim(),
       category: $("sched-tag").value,
       done: false,
-      completedBy: null
+      completedBy: null,
+      updatedAt: Date.now()
     });
     $("sched-title").value = "";
     $("sched-time").value = "";
@@ -352,7 +390,8 @@ document.addEventListener("DOMContentLoaded", async () => {
       text: $("todo-text").value.trim(),
       priority: $("todo-priority").value,
       done: false,
-      completedBy: null
+      completedBy: null,
+      updatedAt: Date.now()
     });
     $("todo-text").value = "";
     scheduleCloudSync();
@@ -366,7 +405,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       title: $("note-title").value.trim(),
       content: $("note-body").value.trim(),
       tag: "Engineering",
-      updatedAt: new Date().toLocaleDateString()
+      updatedAt: Date.now()
     });
     $("note-title").value = "";
     $("note-body").value = "";
@@ -382,11 +421,13 @@ document.addEventListener("DOMContentLoaded", async () => {
         const parsed = await extractFilePayload(f);
         const textBody = parsed.content || parsed.slidesText || "";
         if (textBody) {
-          state.vault.unshift({
+          const indexedDoc = indexVaultDocument({
             id: uid(),
             name: parsed.name,
             content: textBody
           });
+          state.vault.unshift(indexedDoc);
+          pushVaultDoc(indexedDoc);
         }
       } catch (err) {
         alert(`Failed to index ${f.name}: ${err.message}`);
