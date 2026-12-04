@@ -47,7 +47,7 @@ import {
   renderVault
 } from "./workspace.js";
 import { initSkillsManager, renderSkills } from "./skills.js";
-import { indexVaultDocument } from "./vault.js";
+import { indexVaultDocument, extractDocumentText } from "./vault.js";
 import {
   setChatUnauthorizedHandler,
   getActiveConversation,
@@ -57,6 +57,7 @@ import {
   autoResizeInput,
   updateSendButtonState,
   setPendingAttachment,
+  addPendingImage,
   sendMessage,
   executeConfirmedTool,
   flushOfflinePromptQueue
@@ -100,7 +101,18 @@ function enterWorkspace() {
 
 async function handleIncomingFile(file) {
   if (!file) return;
+  const mime = String(file.type || "").toLowerCase();
+  const lowerName = String(file.name || "").toLowerCase();
+  const isImage =
+    mime === "image/png" ||
+    mime === "image/jpeg" ||
+    mime === "image/webp" ||
+    /\.(png|jpe?g|webp)$/.test(lowerName);
   try {
+    if (isImage) {
+      await addPendingImage(file);
+      return;
+    }
     $("preview-name").textContent = `Processing ${file.name}...`;
     $("attachment-preview").classList.remove("hidden");
     const payload = await extractFilePayload(file);
@@ -416,14 +428,17 @@ document.addEventListener("DOMContentLoaded", async () => {
   $("vault-drop-zone").addEventListener("click", () => $("vault-file-input").click());
   $("vault-file-input").addEventListener("change", async (e) => {
     const files = Array.from(e.target.files || []);
+    const dropZoneLabel = $("vault-drop-zone")?.querySelector("strong");
+    const originalLabel = dropZoneLabel?.textContent || "";
     for (const f of files) {
       try {
-        const parsed = await extractFilePayload(f);
-        const textBody = parsed.content || parsed.slidesText || "";
+        const textBody = await extractDocumentText(f, (progress) => {
+          if (dropZoneLabel) dropZoneLabel.textContent = progress;
+        });
         if (textBody) {
           const indexedDoc = indexVaultDocument({
             id: uid(),
-            name: parsed.name,
+            name: f.name,
             content: textBody
           });
           state.vault.unshift(indexedDoc);
@@ -433,6 +448,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         alert(`Failed to index ${f.name}: ${err.message}`);
       }
     }
+    if (dropZoneLabel) dropZoneLabel.textContent = originalLabel;
     e.target.value = "";
     scheduleCloudSync();
     renderVault();

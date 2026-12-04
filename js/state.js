@@ -215,6 +215,7 @@ export const state = {
   vault: [],
   pendingAttachment: null,
   pendingAttachments: [],
+  pendingImages: [],
   pendingToolAction: null,
   isSending: false,
   offlineQueue: []

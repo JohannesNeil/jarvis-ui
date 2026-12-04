@@ -53,7 +53,7 @@ let cachedVoices = [];
 let isBraveBrowser =
   typeof navigator !== "undefined" && /Brave/i.test(navigator.userAgent || "");
 
-const LIVE_COMMS_SILENCE_MS = 850;
+const LIVE_COMMS_SILENCE_MS = 1350;
 const WAKE_BARGE_IN_RE = /\b(jarvis|service|jarves|jarvas|jervis)\b/i;
 
 // Direct Audio Capture (MediaRecorder + Web Audio AnalyserNode) state
@@ -84,6 +84,18 @@ function canUseMediaRecorder() {
     typeof window !== "undefined" &&
     typeof MediaRecorder !== "undefined" &&
     Boolean(navigator.mediaDevices?.getUserMedia)
+  );
+}
+
+function shouldUseDirectCaptureFallback(errCode = "") {
+  if (!canUseMediaRecorder()) return false;
+  if (isMobileDevice() || isAndroidDevice()) return true;
+  const code = String(errCode || "").toLowerCase();
+  return (
+    code === "not-allowed" ||
+    code === "service-not-allowed" ||
+    code === "audio-capture" ||
+    code === "network"
   );
 }
 
@@ -1162,19 +1174,22 @@ function createRecognitionInstance() {
 
   rec.onerror = (event) => {
     const errCode = event?.error || "unknown";
-    if (errCode === "no-speech" || errCode === "aborted") {
+    if (errCode === "aborted") {
+      return;
+    }
+    if (errCode === "no-speech") {
+      if (isMobileDevice() && wantListening && shouldUseDirectCaptureFallback(errCode)) {
+        pendingHoldSubmit = false;
+        fallbackToMediaRecorder("Direct mic capture active");
+      }
       return;
     }
     recognitionStarting = false;
     recognitionActive = false;
 
-    const shouldFallback =
-      errCode === "not-allowed" ||
-      errCode === "service-not-allowed" ||
-      errCode === "audio-capture" ||
-      errCode === "network";
+    const shouldFallback = shouldUseDirectCaptureFallback(errCode);
 
-    if (shouldFallback && wantListening && canUseMediaRecorder()) {
+    if (shouldFallback && wantListening) {
       pendingHoldSubmit = false;
       fallbackToMediaRecorder("Direct mic capture active");
       return;
@@ -1215,7 +1230,7 @@ function createRecognitionInstance() {
     recognitionStarting = false;
     recognitionActive = false;
     if (wantListening) {
-      if (!sessionGotTranscript && !isSpeaking && canUseMediaRecorder()) {
+      if (!sessionGotTranscript && !isSpeaking && isMobileDevice() && canUseMediaRecorder()) {
         fallbackToMediaRecorder("Direct mic capture active");
         return;
       }
@@ -1254,7 +1269,12 @@ function createRecognitionInstance() {
     }
 
     if (pendingHoldSubmit) {
-      if (!sessionGotTranscript && !finalTranscript.trim() && canUseMediaRecorder()) {
+      if (
+        !sessionGotTranscript &&
+        !finalTranscript.trim() &&
+        isMobileDevice() &&
+        canUseMediaRecorder()
+      ) {
         pendingHoldSubmit = false;
         wantListening = true;
         fallbackToMediaRecorder("Direct mic capture active");

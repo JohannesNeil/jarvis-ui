@@ -663,13 +663,15 @@
             <button id="remove-attach-btn" class="remove-attach-btn hidden" type="button" title="Remove attachment">&times;</button>
           </div>
 
+          <div id="image-chips" class="image-chips hidden"></div>
+
           <div class="composer-main-row">
             <input
               id="file-input"
               type="file"
               class="hidden"
               multiple
-              accept="image/*,.pdf,.pptx,.txt,.md,.py,.js,.ts,.tsx,.jsx,.java,.cs,.c,.cpp,.h,.hpp,.ino,.v,.sv,.vhd,.asm,.m,.rs,.go,.html,.css,.json,.xml,.yaml,.yml,.sql,.csv,.log,audio/*,video/*"
+              accept="image/png,image/jpeg,image/webp,.pdf,.pptx,.txt,.md,.py,.js,.ts,.tsx,.jsx,.java,.cs,.c,.cpp,.h,.hpp,.ino,.v,.sv,.vhd,.asm,.m,.rs,.go,.html,.css,.json,.xml,.yaml,.yml,.sql,.csv,.log,audio/*,video/*"
             />
             <button id="attach-btn" class="attach-circle-btn" type="button" title="Attach file or image">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
@@ -826,7 +828,7 @@
         <div class="section-bar">
           <span class="section-title">Study Vault (RAG)</span>
         </div>
-        <input id="vault-file-input" type="file" class="hidden" accept=".pdf,.pptx,.txt,.md,.csv,.json,.c,.cpp,.h,.py,.java,.cs,.m,.v,.vhd" multiple />
+        <input id="vault-file-input" type="file" class="hidden" accept=".pdf,.docx,.doc,.png,.jpg,.jpeg,.webp,.txt,.md,.markdown,.json,.csv,.html,.xml,.js,.py,.cs,.java" multiple />
         <div id="vault-drop-zone" class="vault-drop-btn">
           <strong>+ Upload Study Material</strong>
           <span>Engineering PDFs, PPTX decks, code &amp; notes</span>

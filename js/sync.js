@@ -126,7 +126,15 @@ function buildKvSyncSnapshot() {
     todos: Array.isArray(state.todos) ? state.todos : [],
     notes: Array.isArray(state.notes) ? state.notes : [],
     skills: Array.isArray(state.skills) ? state.skills : [],
-    vault: Array.isArray(state.vault) ? state.vault : []
+    vault: Array.isArray(state.vault) ? state.vault : [],
+    chats: Array.isArray(state.conversations) ? state.conversations : [],
+    preferences: {
+      theme: state.theme,
+      accent: state.accentTheme,
+      voice: state.voiceUri,
+      speechSpeed: state.speechRate,
+      assistantName: state.assistantName
+    }
   };
 }
 
@@ -137,6 +145,36 @@ function applyKvSyncSnapshot(snapshot) {
   if (Array.isArray(snapshot.notes)) state.notes = snapshot.notes;
   if (Array.isArray(snapshot.skills)) state.skills = snapshot.skills;
   if (Array.isArray(snapshot.vault)) state.vault = snapshot.vault;
+  if (Array.isArray(snapshot.chats) && snapshot.chats.length) {
+    state.conversations = snapshot.chats;
+    if (!state.conversations.some((c) => c.id === state.activeConvId)) {
+      state.activeConvId = state.conversations[0].id;
+    }
+  }
+  if (snapshot.preferences && typeof snapshot.preferences === "object") {
+    const prefs = snapshot.preferences;
+    if (typeof prefs.theme === "string" && prefs.theme) {
+      state.theme = prefs.theme;
+      localStorage.setItem(STORAGE_KEYS.theme, prefs.theme);
+    }
+    if (typeof prefs.accent === "string" && prefs.accent) {
+      state.accentTheme = prefs.accent;
+      localStorage.setItem(STORAGE_KEYS.accentTheme, prefs.accent);
+    }
+    if (typeof prefs.voice === "string") {
+      state.voiceUri = prefs.voice;
+      localStorage.setItem(STORAGE_KEYS.voiceUri, prefs.voice);
+    }
+    const speechSpeed = Number(prefs.speechSpeed);
+    if (Number.isFinite(speechSpeed) && speechSpeed >= 0.8 && speechSpeed <= 1.4) {
+      state.speechRate = Math.round(speechSpeed * 100) / 100;
+      localStorage.setItem(STORAGE_KEYS.speechRate, String(state.speechRate));
+    }
+    if (typeof prefs.assistantName === "string" && prefs.assistantName.trim()) {
+      state.assistantName = prefs.assistantName.trim();
+      localStorage.setItem(STORAGE_KEYS.assistantName, state.assistantName);
+    }
+  }
   if (snapshot.deletedIds && typeof snapshot.deletedIds === "object") {
     state.deletedSyncIds = snapshot.deletedIds;
     try {

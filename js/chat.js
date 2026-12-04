@@ -37,6 +37,36 @@ export function setChatUnauthorizedHandler(fn) {
   unauthorizedHandler = fn;
 }
 
+function isMobileDevice() {
+  return (
+    typeof navigator !== "undefined" &&
+    /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || "")
+  );
+}
+
+function isLoopbackOllamaUrl(url) {
+  try {
+    const host = new URL(url).hostname.toLowerCase();
+    return (
+      host === "127.0.0.1" ||
+      host === "localhost" ||
+      host === "::1" ||
+      host === "[::1]" ||
+      host === "0.0.0.0" ||
+      host.endsWith(".localhost")
+    );
+  } catch {
+    return false;
+  }
+}
+
+function shouldUseLocalOllama(url) {
+  const clean = sanitizeLocalOllamaUrl(url);
+  if (!clean) return false;
+  if (isMobileDevice() && isLoopbackOllamaUrl(clean)) return false;
+  return true;
+}
+
 export function getActiveConversation() {
   return state.conversations.find((c) => c.id === state.activeConvId) || null;
 }
@@ -602,6 +632,26 @@ export function renderActiveChat() {
       const row = document.createElement("div");
       row.className = "msg-row user";
 
+      const msgImages = Array.isArray(msg.images) ? msg.images : [];
+
+      if (msgImages.length) {
+        const imgRow = document.createElement("div");
+        imgRow.className = "user-attachments-row";
+        msgImages.forEach((img) => {
+          if (!img) return;
+          const tag = document.createElement("div");
+          tag.className = "user-attachment-tag";
+          const el = document.createElement("img");
+          el.src =
+            img.dataUrl ||
+            (img.data ? `data:${img.mimeType || "image/jpeg"};base64,${img.data}` : "");
+          el.alt = img.name || "Image attachment";
+          tag.appendChild(el);
+          imgRow.appendChild(tag);
+        });
+        row.appendChild(imgRow);
+      }
+
       const msgAttachments = Array.isArray(msg.attachments)
         ? msg.attachments
         : msg.attachment
@@ -675,7 +725,10 @@ export function autoResizeInput() {
 
 export function updateSendButtonState() {
   const hasText = $("prompt-input").value.trim().length > 0;
-  const hasFile = state.pendingAttachments.length > 0 || Boolean(state.pendingAttachment);
+  const hasFile =
+    state.pendingAttachments.length > 0 ||
+    state.pendingImages.length > 0 ||
+    Boolean(state.pendingAttachment);
   const sendBtn = $("send-btn");
   if (!sendBtn) return;
 
@@ -817,10 +870,143 @@ export function setPendingAttachment(att) {
   if (!att) {
     state.pendingAttachments = [];
     state.pendingAttachment = null;
+    state.pendingImages = [];
     renderAttachmentChips();
+    renderPendingImageChips();
     return;
   }
   addPendingAttachment(att);
+}
+
+const SUPPORTED_IMAGE_MIME_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
+const IMAGE_MAX_DIMENSION = 1400;
+const IMAGE_JPEG_QUALITY = 0.85;
+
+function isSupportedImageFile(file) {
+  if (!file) return false;
+  const mime = String(file.type || "").toLowerCase();
+  const name = String(file.name || "").toLowerCase();
+  return (
+    SUPPORTED_IMAGE_MIME_TYPES.has(mime) ||
+    /\.(png|jpe?g|webp)$/.test(name)
+  );
+}
+
+function readFileAsDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ""));
+    reader.onerror = () => reject(new Error("Failed to read image"));
+    reader.readAsDataURL(file);
+  });
+}
+
+function loadImageElement(src) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error("Failed to decode image"));
+    img.src = src;
+  });
+}
+
+async function downscaleImageFile(file) {
+  const sourceDataUrl = await readFileAsDataUrl(file);
+  const img = await loadImageElement(sourceDataUrl);
+  const longestSide = Math.max(img.width || 1, img.height || 1);
+  const scale = Math.min(1, IMAGE_MAX_DIMENSION / longestSide);
+  const width = Math.max(1, Math.round((img.width || 1) * scale));
+  const height = Math.max(1, Math.round((img.height || 1) * scale));
+
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("Canvas is unavailable");
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, width, height);
+  ctx.drawImage(img, 0, 0, width, height);
+
+  const dataUrl = canvas.toDataURL("image/jpeg", IMAGE_JPEG_QUALITY);
+  return {
+    dataUrl,
+    data: dataUrl.includes(",") ? dataUrl.split(",")[1] : "",
+    mimeType: "image/jpeg"
+  };
+}
+
+export function removePendingImage(index) {
+  if (index < 0 || index >= state.pendingImages.length) return;
+  state.pendingImages.splice(index, 1);
+  renderPendingImageChips();
+}
+
+export async function addPendingImage(file) {
+  if (!isSupportedImageFile(file)) return null;
+  const signature = `${file.name || ""}::${file.size || 0}`;
+  if (
+    state.pendingImages.some((img) => `${img.name || ""}::${img.size || 0}` === signature)
+  ) {
+    return null;
+  }
+  const processed = await downscaleImageFile(file);
+  const entry = {
+    name: file.name || `image-${Date.now()}.jpg`,
+    mimeType: processed.mimeType,
+    data: processed.data,
+    dataUrl: processed.dataUrl,
+    size: Number(file.size || 0)
+  };
+  state.pendingImages.push(entry);
+  renderPendingImageChips();
+  return entry;
+}
+
+function renderPendingImageChips() {
+  const wrap = $("image-chips");
+  if (!wrap) return;
+  wrap.innerHTML = "";
+
+  const images = Array.isArray(state.pendingImages) ? state.pendingImages : [];
+  if (!images.length) {
+    wrap.classList.add("hidden");
+    updateSendButtonState();
+    return;
+  }
+
+  images.forEach((img, idx) => {
+    const chip = document.createElement("div");
+    chip.className = "image-chip";
+
+    const thumb = document.createElement("img");
+    thumb.className = "image-chip-thumb";
+    thumb.src = img.dataUrl || (img.data ? `data:${img.mimeType};base64,${img.data}` : "");
+    thumb.alt = img.name || "Image";
+    chip.appendChild(thumb);
+
+    const label = document.createElement("span");
+    label.className = "image-chip-name";
+    label.textContent = img.name || "Image";
+    label.title = img.name || "Image";
+    chip.appendChild(label);
+
+    const removeBtn = document.createElement("button");
+    removeBtn.className = "image-chip-remove";
+    removeBtn.type = "button";
+    removeBtn.title = "Remove image";
+    removeBtn.setAttribute("aria-label", "Remove image");
+    removeBtn.innerHTML = "&times;";
+    removeBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      removePendingImage(idx);
+    });
+    chip.appendChild(removeBtn);
+
+    wrap.appendChild(chip);
+  });
+
+  wrap.classList.remove("hidden");
+  updateSendButtonState();
 }
 
 async function readFileAsAttachment(file) {
@@ -920,6 +1106,10 @@ async function processMultipleFiles(fileList) {
   const files = Array.from(fileList || []);
   for (const file of files) {
     try {
+      if (isSupportedImageFile(file)) {
+        await addPendingImage(file);
+        continue;
+      }
       const att = await readFileAsAttachment(file);
       if (att) addPendingAttachment(att);
     } catch {
@@ -1138,6 +1328,13 @@ async function queryLocalOllamaChat(payload, handlers = {}) {
     err.shortError = "Invalid Ollama URL";
     throw err;
   }
+  if (isMobileDevice() && isLoopbackOllamaUrl(baseUrl)) {
+    const err = new Error(
+      "Loopback Ollama (127.0.0.1 / localhost) is disabled on mobile. Use a tunnel URL or let the cloud backend handle this request."
+    );
+    err.shortError = "Loopback Ollama blocked on mobile";
+    throw err;
+  }
   state.localOllamaUrl = baseUrl;
 
   const model = (state.localOllamaModel || DEFAULT_LOCAL_OLLAMA_MODEL).trim();
@@ -1272,7 +1469,7 @@ async function queryLocalOllamaChat(payload, handlers = {}) {
 }
 
 async function queryWorkerChat(payload, handlers = {}) {
-  if ((state.directLocalMode || !navigator.onLine) && sanitizeLocalOllamaUrl(state.localOllamaUrl)) {
+  if ((state.directLocalMode || !navigator.onLine) && shouldUseLocalOllama(state.localOllamaUrl)) {
     return queryLocalOllamaChat(payload, handlers);
   }
   const { onToken = null, onMeta = null, onCitations = null, signal = undefined } =
@@ -1434,14 +1631,15 @@ export async function sendMessage(overrideText = null) {
     : state.pendingAttachment
     ? [state.pendingAttachment]
     : [];
+  const images = Array.isArray(state.pendingImages) ? [...state.pendingImages] : [];
   const primaryAtt = attachments[0] || null;
 
-  if (!text && !attachments.length) return;
+  if (!text && !attachments.length && !images.length) return;
 
-  const wakeOnly = !attachments.length && isWakeOnlyPrompt(text);
+  const wakeOnly = !attachments.length && !images.length && isWakeOnlyPrompt(text);
   const placeholderTitle = wakeOnly
     ? "New chat"
-    : text.slice(0, 42) || primaryAtt?.name || "New chat";
+    : text.slice(0, 42) || primaryAtt?.name || images[0]?.name || "New chat";
 
   let conv = getActiveConversation();
   if (!conv) {
@@ -1468,6 +1666,12 @@ export async function sendMessage(overrideText = null) {
     id: uid(),
     role: "user",
     text,
+    images: images.map((img) => ({
+      name: img.name,
+      mimeType: img.mimeType || "image/jpeg",
+      data: img.data,
+      dataUrl: img.dataUrl || ""
+    })),
     attachments: attachments.map((a) => ({
       name: a.name,
       mimeType: a.mimeType || "",
@@ -1513,6 +1717,11 @@ export async function sendMessage(overrideText = null) {
     slideImages: att.slideImages
   }));
 
+  const cleanImages = images.map((img) => ({
+    mimeType: img.mimeType || "image/jpeg",
+    data: img.data
+  }));
+
   const vaultContext = buildVaultContext(text);
   const workspaceSnapshot = {
     schedule: state.schedule,
@@ -1533,6 +1742,7 @@ export async function sendMessage(overrideText = null) {
       msgId: userMsg.id,
       text,
       attachments: cleanAttachments,
+      images: cleanImages,
       vaultContext,
       workspaceSnapshot,
       needsTitle,
@@ -1659,6 +1869,7 @@ export async function sendMessage(overrideText = null) {
         history: geminiHistory,
         attachments: cleanAttachments,
         attachment: cleanAttachments[0] || null,
+        images: cleanImages,
         vaultContext,
         workspaceSnapshot,
         skills: getEnabledSkillsForPayload(),
@@ -1691,9 +1902,16 @@ export async function sendMessage(overrideText = null) {
       pendingMsg.meta?.readOnlyFallback
     );
     const hasFallbackError = Boolean(pendingMsg.meta?.fallbackError);
-    const cleanLocalUrl = sanitizeLocalOllamaUrl(state.localOllamaUrl);
+    const isWorkersUncensored = pendingMsg.meta?.model === "workers-ai-uncensored";
+    const cleanLocalUrl = shouldUseLocalOllama(state.localOllamaUrl)
+      ? sanitizeLocalOllamaUrl(state.localOllamaUrl)
+      : "";
 
-    if (cleanLocalUrl && (hasFallbackError || (!alreadyFallback && isRefusalText(pendingMsg.text)))) {
+    if (
+      cleanLocalUrl &&
+      !isWorkersUncensored &&
+      (hasFallbackError || (!alreadyFallback && isRefusalText(pendingMsg.text)))
+    ) {
       const originalReply = pendingMsg.text;
       const originalMeta = pendingMsg.meta ? { ...pendingMsg.meta } : {};
       pendingMsg.text = "";
@@ -1911,6 +2129,7 @@ export async function flushOfflinePromptQueue() {
         history: geminiHistory,
         attachments: item.attachments || [],
         attachment: item.attachments?.[0] || null,
+        images: item.images || [],
         vaultContext: item.vaultContext || "",
         workspaceSnapshot: item.workspaceSnapshot || {},
         skills: getEnabledSkillsForPayload(),
@@ -1921,8 +2140,10 @@ export async function flushOfflinePromptQueue() {
       const alreadyQueuedFallback = Boolean(
         data?.meta?.fallbackUsed || data?.meta?.rerouted || data?.meta?.readOnlyFallback
       );
+      const isQueuedWorkersUncensored = data?.meta?.model === "workers-ai-uncensored";
       if (
-        sanitizeLocalOllamaUrl(state.localOllamaUrl) &&
+        shouldUseLocalOllama(state.localOllamaUrl) &&
+        !isQueuedWorkersUncensored &&
         (data?.meta?.fallbackError || (!alreadyQueuedFallback && isRefusalText(data?.reply)))
       ) {
         try {

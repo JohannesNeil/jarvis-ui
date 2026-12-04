@@ -676,3 +676,10 @@ header {
     font-size: 0.7rem;
   }
 }
+
+/* Toast banners pinned to top-center above the composer */
+body .voice-toast {
+  top: 64px;
+  bottom: auto;
+}
+

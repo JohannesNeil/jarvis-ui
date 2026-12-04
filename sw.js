@@ -1,4 +1,4 @@
-const CACHE_NAME = "jarvis-pwa-v8";
+const CACHE_NAME = "jarvis-pwa-v9";
 
 const APP_SHELL_ASSETS = [
   "./",
@@ -70,6 +70,7 @@ function isApiRequest(request) {
     url.pathname.startsWith("/sync") ||
     url.pathname.startsWith("/diagnostics") ||
     url.pathname.startsWith("/transcribe") ||
+    url.pathname.startsWith("/vision") ||
     url.pathname.startsWith("/media") ||
     url.pathname.startsWith("/upload") ||
     url.pathname.startsWith("/confirm-tool")
@@ -81,6 +82,16 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET") return;
 
   const url = new URL(request.url);
+
+  // Never serve cached responses for live vision/transcription or third-party CDN modules
+  if (
+    url.pathname.startsWith("/vision") ||
+    url.pathname.startsWith("/transcribe") ||
+    url.hostname.endsWith("cdn.jsdelivr.net") ||
+    url.hostname.endsWith("cdnjs.cloudflare.com")
+  ) {
+    return;
+  }
 
   // Network-first for API requests
   if (isApiRequest(request)) {
