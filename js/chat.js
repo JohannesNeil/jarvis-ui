@@ -758,8 +758,8 @@ export function updateSendButtonState() {
     sendBtn.classList.add("is-streaming");
     sendBtn.title = "Stop generating";
     sendBtn.innerHTML =
-      `<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor">` +
-        `<rect x="5" y="5" width="14" height="14" rx="2"></rect>` +
+      `<svg width="11" height="11" viewBox="0 0 11 11" fill="currentColor" aria-hidden="true">` +
+        `<rect x="0" y="0" width="11" height="11" rx="3"></rect>` +
       `</svg>`;
   } else {
     sendBtn.disabled = !hasText && !hasFile;

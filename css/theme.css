@@ -1457,16 +1457,35 @@ code[class*="language-"] {
 }
 
 #send-btn.is-streaming {
-  background: rgba(255, 179, 0, 0.16);
-  border: 1px solid rgba(255, 179, 0, 0.55);
-  color: #ffe082;
-  box-shadow: 0 0 12px rgba(255, 179, 0, 0.25);
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: #282a2c;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: #e3e3e3;
+  box-shadow: none;
 }
 
 #send-btn.is-streaming:hover {
-  background: rgba(255, 143, 0, 0.28);
-  border-color: #ffb300;
-  color: #fff8e1;
+  background: #333639;
+  border-color: rgba(255, 255, 255, 0.12);
+  color: #e3e3e3;
+}
+
+#send-btn.is-streaming svg {
+  display: block;
+}
+
+[data-theme="light"] #send-btn.is-streaming {
+  background: #e9eef6;
+  border: 1px solid rgba(0, 0, 0, 0.06);
+  color: #1f1f1f;
+}
+
+[data-theme="light"] #send-btn.is-streaming:hover {
+  background: #dde3ec;
+  border-color: rgba(0, 0, 0, 0.08);
+  color: #1f1f1f;
 }
 
 .ai-telemetry-pill {
