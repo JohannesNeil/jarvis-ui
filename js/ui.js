@@ -373,6 +373,102 @@ export function closeThinkingSteps() {
   if (sheet) sheet.style.transform = "";
 }
 
+function ensureSourceDetailsModal() {
+  let modal = $("source-details-modal");
+  if (modal) return modal;
+
+  modal = document.createElement("div");
+  modal.id = "source-details-modal";
+  modal.className = "source-details-modal hidden";
+  modal.setAttribute("role", "dialog");
+  modal.setAttribute("aria-modal", "true");
+  modal.setAttribute("aria-labelledby", "source-details-title");
+  modal.innerHTML =
+    `<div class="source-details-backdrop" data-source-close="backdrop"></div>` +
+    `<div class="source-details-window" role="document">` +
+      `<div class="source-details-head">` +
+        `<span class="source-details-num"></span>` +
+        `<button class="source-details-close" type="button" aria-label="Close source details">&times;</button>` +
+      `</div>` +
+      `<div class="source-details-body">` +
+        `<h3 class="source-details-title" id="source-details-title"></h3>` +
+        `<div class="source-details-publisher"></div>` +
+        `<p class="source-details-snippet"></p>` +
+        `<a class="source-details-url" target="_blank" rel="noopener noreferrer"></a>` +
+      `</div>` +
+    `</div>`;
+  document.body.appendChild(modal);
+
+  modal.querySelector(".source-details-backdrop").addEventListener("click", closeSourceDetails);
+  modal.querySelector(".source-details-close").addEventListener("click", closeSourceDetails);
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    if (!modal.classList.contains("hidden")) closeSourceDetails();
+  });
+
+  return modal;
+}
+
+export function openSourceDetails(citation = {}, srcNum = 0) {
+  const modal = ensureSourceDetailsModal();
+  const num = Number(srcNum) || 0;
+  const title = String(
+    citation.title || citation.source || citation.publisher || (num ? `Source ${num}` : "Source")
+  ).trim();
+  const publisher = String(
+    citation.publisher || (citation.source && citation.source !== title ? citation.source : "")
+  ).trim();
+  const snippet = String(
+    citation.snippet ||
+      citation.description ||
+      citation.desc ||
+      citation.excerpt ||
+      citation.content ||
+      citation.summary ||
+      "No additional details available for this source."
+  ).trim();
+  const url = typeof citation.url === "string" ? citation.url : "";
+
+  const numEl = modal.querySelector(".source-details-num");
+  const titleEl = modal.querySelector(".source-details-title");
+  const publisherEl = modal.querySelector(".source-details-publisher");
+  const snippetEl = modal.querySelector(".source-details-snippet");
+  const urlEl = modal.querySelector(".source-details-url");
+
+  if (numEl) numEl.textContent = num ? `Source ${num}` : "Source";
+  if (titleEl) {
+    titleEl.textContent = title;
+    titleEl.classList.toggle("hidden", !title);
+  }
+  if (publisherEl) {
+    publisherEl.textContent = publisher;
+    publisherEl.classList.toggle("hidden", !publisher);
+  }
+  if (snippetEl) snippetEl.textContent = snippet;
+  if (urlEl) {
+    if (url) {
+      urlEl.href = url;
+      urlEl.textContent = url;
+      urlEl.classList.remove("hidden");
+    } else {
+      urlEl.removeAttribute("href");
+      urlEl.textContent = "";
+      urlEl.classList.add("hidden");
+    }
+  }
+
+  modal.classList.remove("hidden");
+  document.body.classList.add("source-details-open");
+}
+
+export function closeSourceDetails() {
+  const modal = $("source-details-modal");
+  if (!modal) return;
+  modal.classList.add("hidden");
+  document.body.classList.remove("source-details-open");
+}
+
 export function setTunnelStatus(status, detail = "") {
   const badge = $("tunnel-status-badge");
   const textEl = $("tunnel-status-text");

@@ -15,6 +15,7 @@ import {
   closeLeftSidebar,
   openSelectTextModal,
   openThinkingSteps,
+  openSourceDetails,
   openConfirmToolModal,
   closeConfirmToolModal,
   setHudState,
@@ -323,16 +324,7 @@ function applyAssistantMeta(msg, meta) {
   if (Array.isArray(meta.thinkingSteps)) msg.thinkingSteps = meta.thinkingSteps;
 }
 
-function getSpecialistTag(msg) {
-  const label = String(
-    msg?.agentLabel || msg?.meta?.agentLabel || msg?.agent || msg?.meta?.agent || ""
-  ).trim();
-  if (/coder\s*agent/i.test(label)) return "Coder Agent";
-  if (/general\s*researcher/i.test(label)) return "General Researcher";
-  return "";
-}
-
-function decorateInlineSourcePills(contentEl, citations, msgId) {
+function decorateInlineSourcePills(contentEl, citations) {
   if (!contentEl) return;
   const valid = (Array.isArray(citations) ? citations : []).filter(
     (c) => c && typeof c.url === "string" && /^https?:\/\//i.test(c.url)
@@ -345,38 +337,38 @@ function decorateInlineSourcePills(contentEl, citations, msgId) {
   while ((node = walker.nextNode())) {
     const parent = node.parentElement;
     if (!parent || parent.closest("pre, code, a, button")) continue;
-    if (/\[Source\s+\d+\]/i.test(node.nodeValue || "")) {
+    if (/\[[^\]]*\bSource\b[^\]]*\]/i.test(node.nodeValue || "")) {
       textNodes.push(node);
     }
   }
 
   textNodes.forEach((textNode) => {
-    const parts = String(textNode.nodeValue || "").split(/(\[Source\s+\d+\])/gi);
+    const parts = String(textNode.nodeValue || "").split(/(\[[^\]]*\bSource\b[^\]]*\])/gi);
     if (parts.length <= 1) return;
     const frag = document.createDocumentFragment();
     parts.forEach((part) => {
-      const m = part.match(/^\[Source\s+(\d+)\]$/i);
-      if (m) {
-        const srcNum = Number(m[1]);
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "inline-source-pill";
-        btn.textContent = `[Source ${srcNum}]`;
-        btn.dataset.sourceIdx = String(srcNum);
-        btn.addEventListener("click", () => {
-          const drawer = document.getElementById(`sources-drawer-${msgId}`);
-          if (!drawer) return;
-          drawer.open = true;
-          const targetRow = drawer.querySelector(`.verified-source-item[data-source-idx="${srcNum}"]`);
-          drawer.querySelectorAll(".verified-source-item.highlighted").forEach((el) => el.classList.remove("highlighted"));
-          if (targetRow) {
-            targetRow.classList.add("highlighted");
-            targetRow.scrollIntoView({ behavior: "smooth", block: "nearest" });
-          } else {
-            drawer.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      if (/^\[[^\]]*\bSource\b[^\]]*\]$/i.test(part)) {
+        const nums = (part.match(/\d+/g) || []).map((n) => Number(n));
+        if (!nums.length) {
+          frag.appendChild(document.createTextNode(part));
+          return;
+        }
+        nums.forEach((srcNum, i) => {
+          const citation = valid[srcNum - 1];
+          if (!citation) {
+            if (i === 0) frag.appendChild(document.createTextNode(part));
+            return;
           }
+          if (i > 0) frag.appendChild(document.createTextNode(" "));
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "inline-source-pill";
+          btn.textContent = String(srcNum);
+          btn.dataset.sourceIdx = String(srcNum);
+          btn.title = citation.title || citation.source || `Source ${srcNum}`;
+          btn.addEventListener("click", () => openSourceDetails(citation, srcNum));
+          frag.appendChild(btn);
         });
-        frag.appendChild(btn);
       } else if (part) {
         frag.appendChild(document.createTextNode(part));
       }
@@ -413,6 +405,10 @@ function buildCitationsElement(citations, msgId = "") {
     item.href = c.url;
     item.target = "_blank";
     item.rel = "noopener noreferrer";
+    item.addEventListener("click", (e) => {
+      e.preventDefault();
+      openSourceDetails(c, srcNum);
+    });
 
     const badge = document.createElement("span");
     badge.className = "verified-source-num";
@@ -461,9 +457,10 @@ function buildAiMessageElement(msg) {
     return row;
   }
 
-  const { html, codeBlocks } = renderMarkdown(msg.text || "");
+  const displayText = stripRiposteTags(msg.text || "");
+  const { html, codeBlocks } = renderMarkdown(displayText);
   content.innerHTML = html;
-  decorateInlineSourcePills(content, msg.citations, msg.id);
+  decorateInlineSourcePills(content, msg.citations);
   typesetMath(content);
 
   content.querySelectorAll(".code-wrapper").forEach((wrap) => {
@@ -590,13 +587,13 @@ function buildAiMessageElement(msg) {
   copyBtn.className = "msg-action-btn";
   copyBtn.type = "button";
   copyBtn.textContent = "Copy";
-  copyBtn.addEventListener("click", () => copyToClipboard(msg.text || "", copyBtn, "Copy"));
+  copyBtn.addEventListener("click", () => copyToClipboard(displayText, copyBtn, "Copy"));
 
   const selectBtn = document.createElement("button");
   selectBtn.className = "msg-action-btn";
   selectBtn.type = "button";
   selectBtn.textContent = "Select text";
-  selectBtn.addEventListener("click", () => openSelectTextModal(msg.text || ""));
+  selectBtn.addEventListener("click", () => openSelectTextModal(displayText));
 
   const noteBtn = document.createElement("button");
   noteBtn.className = "msg-action-btn";
@@ -604,12 +601,12 @@ function buildAiMessageElement(msg) {
   noteBtn.textContent = "Save to Notes";
   noteBtn.addEventListener("click", () => {
     const snippetTitle =
-      (msg.text || "").split("\n")[0].replace(/[#*`$]/g, "").trim().slice(0, 48) ||
+      displayText.split("\n")[0].replace(/[#*`$]/g, "").trim().slice(0, 48) ||
       `${state.assistantName || ASSISTANT_NAME} Note`;
     state.notes.unshift({
       id: uid(),
       title: snippetTitle,
-      content: msg.text || "",
+      content: displayText,
       tag: "Engineering",
       updatedAt: new Date().toLocaleDateString()
     });
@@ -624,10 +621,7 @@ function buildAiMessageElement(msg) {
   const stepsBtn = document.createElement("button");
   stepsBtn.className = "msg-action-btn thinking-steps-btn";
   stepsBtn.type = "button";
-  const specialist = getSpecialistTag(msg);
-  stepsBtn.innerHTML =
-    `<span>Thinking steps</span>` +
-    (specialist ? `<span class="thinking-steps-tag">${escapeHtml(specialist)}</span>` : "");
+  stepsBtn.textContent = "Thinking steps";
   stepsBtn.addEventListener("click", () => openThinkingSteps(msg));
 
   toolbar.appendChild(copyBtn);
@@ -1227,6 +1221,12 @@ function stripSpokenTags(text) {
   return String(text || "")
     .replace(/<spoken>[\s\S]*?<\/spoken>\s*/gi, "")
     .replace(/<spoken>[\s\S]*$/gi, "")
+    .trim();
+}
+
+function stripRiposteTags(text) {
+  return String(text || "")
+    .replace(/<\/?riposte>/gi, "")
     .trim();
 }
 
