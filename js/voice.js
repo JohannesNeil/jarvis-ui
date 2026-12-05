@@ -54,6 +54,7 @@ let isBraveBrowser =
   typeof navigator !== "undefined" && /Brave/i.test(navigator.userAgent || "");
 
 const LIVE_COMMS_SILENCE_MS = 1350;
+const MEDIA_WARMUP_MS = 250;
 const WAKE_BARGE_IN_RE = /\b(jarvis|service|jarves|jarvas|jervis)\b/i;
 
 // Direct Audio Capture (MediaRecorder + Web Audio AnalyserNode) state
@@ -117,8 +118,18 @@ function normalizeLangTag(lang) {
   return String(lang || "").replace(/_/g, "-").trim().toLowerCase();
 }
 
-export function normalizeVoiceTranscript(rawText) {
+export function normalizeJarvisTranscript(rawText) {
   let text = String(rawText || "");
+  if (!text) return "";
+  text = text.replace(
+    /^(travis|chervis|jervis|jarvus|in service|service|davis|javis)\b([,.:!?]?)/i,
+    "Jarvis$2"
+  );
+  return text;
+}
+
+export function normalizeVoiceTranscript(rawText) {
+  let text = normalizeJarvisTranscript(String(rawText || ""));
   if (!text.trim()) return "";
 
   // Normalize common leading wake mishearings (e.g. "service" -> "Jarvis")
@@ -797,7 +808,8 @@ async function startMediaRecorderListening() {
       audio: {
         echoCancellation: true,
         noiseSuppression: true,
-        autoGainControl: true
+        autoGainControl: true,
+        channelCount: 1
       }
     });
   } catch (err) {
@@ -815,6 +827,13 @@ async function startMediaRecorderListening() {
     return false;
   }
 
+  if (!wantListening) {
+    teardownMediaResources();
+    return false;
+  }
+
+  // Warm up Android's mic preamp so the opening "Jar-" syllable is not clipped
+  await new Promise((resolve) => setTimeout(resolve, MEDIA_WARMUP_MS));
   if (!wantListening) {
     teardownMediaResources();
     return false;

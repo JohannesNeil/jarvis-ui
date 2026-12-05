@@ -218,6 +218,161 @@ export function closeConfirmToolModal() {
   if (modal) modal.classList.add("hidden");
 }
 
+function normalizeThinkingStep(step) {
+  if (typeof step === "string") {
+    return { title: step.trim(), detail: "" };
+  }
+  if (step && typeof step === "object") {
+    return {
+      title: String(
+        step.title || step.label || step.name || step.step || step.action || ""
+      ).trim(),
+      detail: String(
+        step.detail || step.description || step.summary || step.text || step.result || ""
+      ).trim()
+    };
+  }
+  return null;
+}
+
+function ensureThinkingStepsModal() {
+  let modal = $("thinking-steps-modal");
+  if (modal) return modal;
+
+  modal = document.createElement("div");
+  modal.id = "thinking-steps-modal";
+  modal.className = "thinking-steps-modal hidden";
+  modal.setAttribute("role", "dialog");
+  modal.setAttribute("aria-modal", "true");
+  modal.setAttribute("aria-labelledby", "thinking-steps-title");
+  modal.innerHTML =
+    `<div class="thinking-steps-backdrop" data-thinking-close="backdrop"></div>` +
+    `<div class="thinking-steps-sheet" role="document">` +
+      `<div class="thinking-steps-drag-handle" aria-hidden="true"></div>` +
+      `<div class="thinking-steps-head">` +
+        `<h2 class="thinking-steps-title" id="thinking-steps-title">Thinking steps</h2>` +
+        `<button class="thinking-steps-close" type="button" aria-label="Close thinking steps">&times;</button>` +
+      `</div>` +
+      `<div class="thinking-steps-body">` +
+        `<span class="thinking-agent-badge hidden"></span>` +
+        `<ol class="thinking-timeline"></ol>` +
+      `</div>` +
+    `</div>`;
+  document.body.appendChild(modal);
+
+  modal.querySelector(".thinking-steps-backdrop").addEventListener("click", () => {
+    closeThinkingSteps();
+  });
+  modal.querySelector(".thinking-steps-close").addEventListener("click", () => {
+    closeThinkingSteps();
+  });
+
+  const sheet = modal.querySelector(".thinking-steps-sheet");
+  const handle = modal.querySelector(".thinking-steps-drag-handle");
+  let dragging = false;
+  let startY = 0;
+  let dragOffset = 0;
+  let activePointerId = null;
+
+  const endDrag = () => {
+    if (!dragging) return;
+    dragging = false;
+    activePointerId = null;
+    sheet.style.transition = "";
+    sheet.style.transform = "";
+    if (dragOffset > 90) closeThinkingSteps();
+    dragOffset = 0;
+  };
+
+  handle.addEventListener("pointerdown", (e) => {
+    if (e.button !== undefined && e.button > 0) return;
+    dragging = true;
+    startY = e.clientY;
+    dragOffset = 0;
+    activePointerId = e.pointerId ?? null;
+    sheet.style.transition = "none";
+    try {
+      if (e.pointerId !== undefined) handle.setPointerCapture?.(e.pointerId);
+    } catch {}
+  });
+
+  handle.addEventListener("pointermove", (e) => {
+    if (!dragging) return;
+    if (activePointerId !== null && e.pointerId !== undefined && e.pointerId !== activePointerId) {
+      return;
+    }
+    dragOffset = Math.max(0, e.clientY - startY);
+    sheet.style.transform = `translateY(${dragOffset}px)`;
+  });
+
+  handle.addEventListener("pointerup", endDrag);
+  handle.addEventListener("pointercancel", endDrag);
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    if (!modal.classList.contains("hidden")) closeThinkingSteps();
+  });
+
+  return modal;
+}
+
+export function openThinkingSteps(msg = {}) {
+  const modal = ensureThinkingStepsModal();
+  const meta = msg?.meta || {};
+  const rawSteps = msg?.thinkingSteps || meta.thinkingSteps || [];
+  const agent = String(
+    msg?.agentLabel || meta.agentLabel || msg?.agent || meta.agent || ""
+  ).trim();
+
+  const badge = modal.querySelector(".thinking-agent-badge");
+  if (badge) {
+    badge.textContent = agent;
+    badge.classList.toggle("hidden", !agent);
+  }
+
+  const steps = (Array.isArray(rawSteps) ? rawSteps : [])
+    .map(normalizeThinkingStep)
+    .filter((step) => step && (step.title || step.detail));
+
+  if (!steps.length) {
+    steps.push({ title: "Processed via J.A.R.V.I.S. Core", detail: "" });
+  }
+
+  const timeline = modal.querySelector(".thinking-timeline");
+  if (timeline) {
+    timeline.innerHTML = steps
+      .map(
+        (step) =>
+          `<li class="thinking-step">` +
+            `<span class="thinking-step-dot" aria-hidden="true"></span>` +
+            `<div class="thinking-step-content">` +
+              (step.title
+                ? `<div class="thinking-step-title">${escapeHtml(step.title)}</div>`
+                : "") +
+              (step.detail
+                ? `<div class="thinking-step-detail">${escapeHtml(step.detail)}</div>`
+                : "") +
+            `</div>` +
+          `</li>`
+      )
+      .join("");
+  }
+
+  modal.classList.remove("hidden");
+  document.body.classList.add("thinking-steps-open");
+  const body = modal.querySelector(".thinking-steps-body");
+  if (body) body.scrollTop = 0;
+}
+
+export function closeThinkingSteps() {
+  const modal = $("thinking-steps-modal");
+  if (!modal) return;
+  modal.classList.add("hidden");
+  document.body.classList.remove("thinking-steps-open");
+  const sheet = modal.querySelector(".thinking-steps-sheet");
+  if (sheet) sheet.style.transform = "";
+}
+
 export function setTunnelStatus(status, detail = "") {
   const badge = $("tunnel-status-badge");
   const textEl = $("tunnel-status-text");

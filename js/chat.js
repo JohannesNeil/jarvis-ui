@@ -14,6 +14,7 @@ import {
   copyToClipboard,
   closeLeftSidebar,
   openSelectTextModal,
+  openThinkingSteps,
   openConfirmToolModal,
   closeConfirmToolModal,
   setHudState,
@@ -315,6 +316,22 @@ function renderProviderPill(headEl, meta) {
   headEl.appendChild(pill);
 }
 
+function applyAssistantMeta(msg, meta) {
+  if (!msg || !meta || typeof meta !== "object") return;
+  if (meta.agent !== undefined) msg.agent = meta.agent;
+  if (meta.agentLabel !== undefined) msg.agentLabel = meta.agentLabel;
+  if (Array.isArray(meta.thinkingSteps)) msg.thinkingSteps = meta.thinkingSteps;
+}
+
+function getSpecialistTag(msg) {
+  const label = String(
+    msg?.agentLabel || msg?.meta?.agentLabel || msg?.agent || msg?.meta?.agent || ""
+  ).trim();
+  if (/coder\s*agent/i.test(label)) return "Coder Agent";
+  if (/general\s*researcher/i.test(label)) return "General Researcher";
+  return "";
+}
+
 function decorateInlineSourcePills(contentEl, citations, msgId) {
   if (!contentEl) return;
   const valid = (Array.isArray(citations) ? citations : []).filter(
@@ -604,9 +621,19 @@ function buildAiMessageElement(msg) {
     }, 1500);
   });
 
+  const stepsBtn = document.createElement("button");
+  stepsBtn.className = "msg-action-btn thinking-steps-btn";
+  stepsBtn.type = "button";
+  const specialist = getSpecialistTag(msg);
+  stepsBtn.innerHTML =
+    `<span>Thinking steps</span>` +
+    (specialist ? `<span class="thinking-steps-tag">${escapeHtml(specialist)}</span>` : "");
+  stepsBtn.addEventListener("click", () => openThinkingSteps(msg));
+
   toolbar.appendChild(copyBtn);
   toolbar.appendChild(selectBtn);
   toolbar.appendChild(noteBtn);
+  toolbar.appendChild(stepsBtn);
   row.appendChild(toolbar);
   return row;
 }
@@ -1845,6 +1872,7 @@ export async function sendMessage(overrideText = null) {
   const handleStreamMeta = (metaInfo) => {
     if (!metaInfo || typeof metaInfo !== "object") return;
     pendingMsg.meta = { ...(pendingMsg.meta || {}), ...metaInfo };
+    applyAssistantMeta(pendingMsg, metaInfo);
     if (!metaInfo.fallbackError && (metaInfo.fallbackUsed || metaInfo.readOnlyFallback || metaInfo.rerouted)) {
       delete pendingMsg.meta.fallbackError;
     }
@@ -1894,6 +1922,7 @@ export async function sendMessage(overrideText = null) {
     pendingMsg.text = stripSpokenTags(rawFinalReply) || "I didn't receive a valid response, sir.";
     if (data.meta) {
       pendingMsg.meta = { ...(pendingMsg.meta || {}), ...data.meta };
+      applyAssistantMeta(pendingMsg, data.meta);
     }
 
     const alreadyFallback = Boolean(
@@ -1945,6 +1974,7 @@ export async function sendMessage(overrideText = null) {
         pendingMsg.pending = false;
         pendingMsg.text = stripSpokenTags(localData.reply || pendingMsg.text) || originalReply;
         pendingMsg.meta = { ...(pendingMsg.meta || {}), ...(localData.meta || {}) };
+        applyAssistantMeta(pendingMsg, localData.meta);
         delete pendingMsg.meta.fallbackError;
       } catch (localErr) {
         if (localErr.name === "AbortError") throw localErr;
@@ -2184,6 +2214,7 @@ export async function flushOfflinePromptQueue() {
         generatedImage: data.generatedImage || undefined,
         generatedSvg: data.generatedSvg || undefined
       };
+      applyAssistantMeta(aiMsg, data.meta);
 
       if (userIdx >= 0) {
         conv.messages.splice(userIdx + 1, 0, aiMsg);
