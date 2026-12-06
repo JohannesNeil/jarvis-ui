@@ -627,10 +627,13 @@ code[class*="language-"] {
 .diagram-modal {
   position: fixed;
   inset: 0;
+  width: 100vw;
+  height: 100vh;
+  border-radius: 0;
   z-index: 2000;
-  background: rgba(0, 0, 0, 0.72);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  background: rgba(10, 12, 16, 0.72);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
   display: flex;
   align-items: center;
   justify-content: center;

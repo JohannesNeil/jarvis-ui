@@ -905,11 +905,14 @@ body .voice-toast {
 .thinking-steps-modal.hidden { display: none; }
 
 .thinking-steps-backdrop {
-  position: absolute;
+  position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.5);
-  backdrop-filter: blur(2px);
-  -webkit-backdrop-filter: blur(2px);
+  width: 100vw;
+  height: 100vh;
+  border-radius: 0;
+  background: rgba(10, 12, 16, 0.72);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
 }
 
 .thinking-steps-sheet {
@@ -1130,11 +1133,14 @@ body .voice-toast {
 .source-details-modal.hidden { display: none; }
 
 .source-details-backdrop {
-  position: absolute;
+  position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.45);
-  backdrop-filter: blur(2px);
-  -webkit-backdrop-filter: blur(2px);
+  width: 100vw;
+  height: 100vh;
+  border-radius: 0;
+  background: rgba(10, 12, 16, 0.72);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
 }
 
 .source-details-window {
