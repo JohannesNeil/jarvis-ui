@@ -1,4 +1,5 @@
 ﻿import {
+  $,
   ACCENT_THEMES,
   DEFAULT_ASSISTANT_NAME,
   DEFAULT_LOCAL_OLLAMA_MODEL,
@@ -7,7 +8,7 @@
   DEFAULT_WORKER_URL,
   state,
   STORAGE_KEYS,
-  getAuthHeaders,
+  authFetch,
   hasValidSession,
   sanitizeLocalOllamaUrl
 } from "./state.js";
@@ -27,10 +28,18 @@ import {
   setSelectedVoiceUri,
   isAndroidDevice
 } from "./voice.js";
-import { renderMarkdown, typesetMath, highlightCodeBlocks } from "./markdown.js";
+import {
+  escapeHtml,
+  normalizeCodeLang,
+  renderMarkdown,
+  typesetMath,
+  highlightCodeBlocks
+} from "./markdown.js";
 import { vaultFileList, vaultFileGet, vaultFileSave } from "./vault-api.js";
 
 export {
+  $,
+  escapeHtml,
   initHudCore,
   setHudState,
   getHudState,
@@ -39,8 +48,6 @@ export {
   startHudAnimation,
   stopHudAnimation
 };
-
-export const $ = (id) => document.getElementById(id);
 
 export function applyAssistantIdentity() {
   const name = (state.assistantName || DEFAULT_ASSISTANT_NAME).trim() || DEFAULT_ASSISTANT_NAME;
@@ -507,6 +514,15 @@ export function closeSelectTextModal() {
 
 let pendingConfirmResolver = null;
 
+function showConfirmModal(title, summary) {
+  const modal = $("confirm-tool-modal");
+  const titleEl = modal?.querySelector(".dialog-card-head h2");
+  const sumEl = $("confirm-tool-summary");
+  if (titleEl) titleEl.textContent = title || "Confirm Workspace Action";
+  if (sumEl) sumEl.textContent = summary || "Confirm this workspace action?";
+  if (modal) modal.classList.remove("hidden");
+}
+
 export function openConfirmToolModal(summary, pendingTool) {
   if (pendingConfirmResolver) {
     const prev = pendingConfirmResolver;
@@ -514,12 +530,7 @@ export function openConfirmToolModal(summary, pendingTool) {
     prev(false);
   }
   state.pendingToolAction = pendingTool;
-  const modal = $("confirm-tool-modal");
-  const titleEl = modal?.querySelector(".dialog-card-head h2");
-  const sumEl = $("confirm-tool-summary");
-  if (titleEl) titleEl.textContent = "Confirm Workspace Action";
-  if (sumEl) sumEl.textContent = summary || "Confirm this workspace action?";
-  if (modal) modal.classList.remove("hidden");
+  showConfirmModal("Confirm Workspace Action", summary);
 }
 
 export function closeConfirmToolModal() {
@@ -538,13 +549,7 @@ export function confirmWorkspaceAction({
     }
     state.pendingToolAction = null;
     pendingConfirmResolver = resolve;
-
-    const modal = $("confirm-tool-modal");
-    const titleEl = modal?.querySelector(".dialog-card-head h2");
-    const sumEl = $("confirm-tool-summary");
-    if (titleEl) titleEl.textContent = title;
-    if (sumEl) sumEl.textContent = summary;
-    if (modal) modal.classList.remove("hidden");
+    showConfirmModal(title, summary);
   });
 }
 
@@ -712,7 +717,7 @@ export function closeThinkingSteps() {
   if (sheet) sheet.style.transform = "";
 }
 
-function getSourceSiteName(citation = {}) {
+export function getSourceSiteName(citation = {}) {
   if (citation && typeof citation.siteName === "string" && citation.siteName.trim()) {
     return citation.siteName.trim();
   }
@@ -923,16 +928,15 @@ export function updateSyncStatusDetail(overrideText = "") {
 }
 
 export function setEmblemHealthStatus(status = "ok", titleText = "") {
-  const dots = [$("header-emblem-dot"), $("sidebar-emblem-dot")].filter(Boolean);
-  dots.forEach((dot) => {
+  const dot = $("sidebar-emblem-dot");
+  if (dot) {
     dot.classList.remove("degraded", "offline");
     if (status === "offline") dot.classList.add("offline");
     else if (status === "degraded") dot.classList.add("degraded");
-  });
-  if (titleText) {
-    [$("header-emblem-btn"), $("sidebar-emblem-btn")].filter(Boolean).forEach((btn) => {
-      btn.title = titleText;
-    });
+  }
+  const btn = $("sidebar-emblem-btn");
+  if (titleText && btn) {
+    btn.title = titleText;
   }
 }
 
@@ -984,11 +988,9 @@ export async function runSystemDiagnostics({ probe = true, openModal = false } =
 
   let workerData = null;
   if (online && hasValidSession()) {
-    const base = (state.apiUrl || DEFAULT_WORKER_URL).replace(/\/+$/, "");
     try {
-      const res = await fetch(`${base}/diagnostics${probe ? "?probe=1" : ""}`, {
-        method: "GET",
-        headers: getAuthHeaders()
+      const res = await authFetch(`/diagnostics${probe ? "?probe=1" : ""}`, {
+        baseUrl: state.apiUrl || DEFAULT_WORKER_URL
       });
       if (res.ok) {
         workerData = await res.json().catch(() => null);
@@ -1278,12 +1280,12 @@ export async function pingTunnelEndpoint() {
   setTunnelStatus("testing");
 
   try {
-    const base = (($("server-url-input")?.value || state.apiUrl || DEFAULT_WORKER_URL)).replace(/\/+$/, "");
+    const baseUrl = $("server-url-input")?.value || state.apiUrl || DEFAULT_WORKER_URL;
     if (hasValidSession()) {
-      const res = await fetch(`${base}/ping-tunnel`, {
+      const res = await authFetch("/ping-tunnel", {
         method: "POST",
-        headers: getAuthHeaders({ "Content-Type": "application/json" }),
-        body: JSON.stringify({ url: rawUrl })
+        baseUrl,
+        json: { url: rawUrl }
       });
       const data = await res.json().catch(() => ({}));
       if (data?.ok) {
@@ -1315,16 +1317,6 @@ export async function pingTunnelEndpoint() {
    BATCH 4 - [18] GLASSMORPHIC BRIEFING CARDS (SCHEDULE & WARMUP)
    Strictly text-chat driven, reactive to real workspace state
    ============================================================================= */
-
-export function escapeHtml(str) {
-  if (!str) return "";
-  return String(str)
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
 
 let currentWarmupIndex = 0;
 
@@ -1474,7 +1466,7 @@ export function createScheduleBriefingCard(customItems = null) {
     : (state.schedule || []).filter((s) => !s.done);
 
   const count = pendingItems.length;
-  const badgeText = `${count} ${count === 1 ? "Pending" : "Pending"}`;
+  const badgeText = `${count} Pending`;
 
   let contentHtml = "";
   let actionsHtml = "";
@@ -1668,43 +1660,6 @@ window.parseAndRenderInlineBriefings = parseAndRenderInlineBriefings;
    BATCH 4 - [21] PRISM SYNTAX HIGHLIGHTING (C#, Java, Python, SQL, HTML/CSS/JS, C/C++/Verilog)
    ============================================================================= */
 
-const LANGUAGE_ALIASES = {
-  "c#": "csharp",
-  "cs": "csharp",
-  "csharp": "csharp",
-  "java": "java",
-  "py": "python",
-  "python": "python",
-  "sql": "sql",
-  "html": "markup",
-  "xml": "markup",
-  "svg": "markup",
-  "markup": "markup",
-  "css": "css",
-  "js": "javascript",
-  "javascript": "javascript",
-  "ts": "typescript",
-  "typescript": "typescript",
-  "c": "c",
-  "cpp": "cpp",
-  "c++": "cpp",
-  "cc": "cpp",
-  "cxx": "cpp",
-  "h": "c",
-  "hpp": "cpp",
-  "v": "verilog",
-  "sv": "verilog",
-  "verilog": "verilog",
-  "systemverilog": "verilog",
-  "json": "json",
-  "bash": "bash",
-  "sh": "bash",
-  "yaml": "yaml",
-  "yml": "yaml",
-  "latex": "latex",
-  "tex": "latex"
-};
-
 const LANGUAGE_LABELS = {
   csharp: "CSHARP",
   java: "JAVA",
@@ -1723,18 +1678,9 @@ const LANGUAGE_LABELS = {
   latex: "LATEX"
 };
 
-/**
- * Normalizes language name into Prism-compatible language slug.
- */
-export function normalizeLanguageSlug(rawLang) {
-  if (!rawLang) return "text";
-  const clean = rawLang.trim().toLowerCase().replace(/^language-/, "").replace(/^lang-/, "");
-  return LANGUAGE_ALIASES[clean] || clean;
-}
-
 export function getLanguageDisplayName(slug) {
-  const norm = normalizeLanguageSlug(slug);
-  return LANGUAGE_LABELS[norm] || (norm && norm !== "text" ? norm.toUpperCase() : "CODE");
+  const norm = normalizeCodeLang(slug) || "text";
+  return LANGUAGE_LABELS[norm] || (norm !== "text" ? norm.toUpperCase() : "CODE");
 }
 
 /**
@@ -1769,7 +1715,7 @@ export function highlightCodeBlock(preEl) {
     }
   }
 
-  const lang = normalizeLanguageSlug(rawLang);
+  const lang = normalizeCodeLang(rawLang) || "text";
   const displayLabel = getLanguageDisplayName(lang);
 
   if (lang !== "text") {
@@ -2409,7 +2355,7 @@ export function initDiagramInspection() {
       } else if (e.target.tagName === "svg" || e.target.closest("svg")) {
         const svg = e.target.tagName === "svg" ? e.target : e.target.closest("svg");
         const rect = svg.getBoundingClientRect();
-        if (rect.width > 50 && rect.height > 50 && !svg.closest("button, .ai-avatar, .sidebar-brand")) {
+        if (rect.width > 50 && rect.height > 50 && !svg.closest("button, .ai-avatar, .brand-emblem")) {
           openDiagramModal(svg, "Diagram Inspector");
         }
       }

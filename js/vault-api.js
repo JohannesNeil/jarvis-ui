@@ -1,57 +1,13 @@
 /**
- * BATCH 6A — Vault API client helpers (Study Vault separate-file persistence)
+ * Vault API client helpers (Obsidian Vault .md files & Study Vault separate-file persistence)
  * Standalone module with no circular imports.
  */
-import { state, getAuthHeaders } from "./state.js";
-import { escapeHtml } from "./markdown.js";
+import { authFetch } from "./state.js";
 
-function getApiBase() {
-  return (state.apiUrl || "").replace(/\/+$/, "");
-}
-
-function apiPath(path) {
-  const base = getApiBase();
-  if (!base) return "";
-  return /\/api$/i.test(base) ? `${base}${path}` : `${base}/api${path}`;
-}
-
-/**
- * List all vault documents (index only).
- */
-export async function vaultList() {
-  const res = await fetch(`${getApiBase()}/vault`, {
-    headers: getAuthHeaders()
-  });
-  if (!res.ok) throw new Error(`Vault list failed: ${res.status}`);
-  return res.json();
-}
-
-/**
- * Upsert (create or update) a vault document.
- * @param {string} docId   - Unique doc ID
- * @param {string} name    - Display name
- * @param {string} content - Full text content
- */
-export async function vaultUpsert(docId, name, content) {
-  const res = await fetch(`${getApiBase()}/vault`, {
-    method: "POST",
-    headers: getAuthHeaders({ "Content-Type": "application/json" }),
-    body: JSON.stringify({ docId, name, content })
-  });
-  if (!res.ok) throw new Error(`Vault upsert failed: ${res.status}`);
-  return res.json();
-}
-
-/**
- * Delete a vault document by ID.
- */
-export async function vaultDelete(docId) {
-  const res = await fetch(`${getApiBase()}/vault?id=${encodeURIComponent(docId)}`, {
-    method: "DELETE",
-    headers: getAuthHeaders()
-  });
-  if (!res.ok) throw new Error(`Vault delete failed: ${res.status}`);
-  return res.json();
+async function vaultApiRequest(path, options = {}, errorLabel = "Vault request") {
+  const res = await authFetch(path, { ...options, apiPrefix: true });
+  if (!res.ok) throw new Error(`${errorLabel} failed: ${res.status}`);
+  return res.json().catch(() => ({}));
 }
 
 /* ================= OBSIDIAN VAULT MARKDOWN FILES (/api/vault/file) ================= */
@@ -78,12 +34,8 @@ function normalizeVaultFileEntry(item) {
  * Returns { files: [{ path, name, content, size, updatedAt }] }
  */
 export async function vaultFileList() {
-  const res = await fetch(`${apiPath("/vault/file")}`, {
-    headers: getAuthHeaders()
-  });
-  if (!res.ok) throw new Error(`Vault file list failed: ${res.status}`);
-  const data = await res.json().catch(() => ({}));
-  let rawFiles = Array.isArray(data)
+  const data = await vaultApiRequest("/vault/file", {}, "Vault file list");
+  const rawFiles = Array.isArray(data)
     ? data
     : Array.isArray(data.files)
     ? data.files
@@ -119,12 +71,11 @@ export async function vaultFileList() {
  * Reads a single Markdown file from the Obsidian vault.
  */
 export async function vaultFileGet(path) {
-  const res = await fetch(
-    `${apiPath("/vault/file")}?path=${encodeURIComponent(path)}&file=${encodeURIComponent(path)}`,
-    { headers: getAuthHeaders() }
+  const data = await vaultApiRequest(
+    `/vault/file?path=${encodeURIComponent(path)}&file=${encodeURIComponent(path)}`,
+    {},
+    "Vault file read"
   );
-  if (!res.ok) throw new Error(`Vault file read failed: ${res.status}`);
-  const data = await res.json().catch(() => ({}));
   if (typeof data === "string") return { path, content: data };
   const entry = normalizeVaultFileEntry(data.file || data);
   return entry || { path, content: "" };
@@ -133,14 +84,15 @@ export async function vaultFileGet(path) {
 /**
  * Persists raw Markdown back to KV and the local Obsidian vault.
  */
-export async function vaultFileSave(path, content) {
-  const res = await fetch(`${apiPath("/vault/file")}`, {
-    method: "PUT",
-    headers: getAuthHeaders({ "Content-Type": "application/json" }),
-    body: JSON.stringify({ path, file: path, name: path, content: String(content ?? "") })
-  });
-  if (!res.ok) throw new Error(`Vault file save failed: ${res.status}`);
-  return res.json().catch(() => ({}));
+export function vaultFileSave(path, content) {
+  return vaultApiRequest(
+    "/vault/file",
+    {
+      method: "PUT",
+      json: { path, file: path, name: path, content: String(content ?? "") }
+    },
+    "Vault file save"
+  );
 }
 
 /* ================= SEPARATE-FILE STUDY VAULT (/api/study-vault) ================= */
@@ -166,11 +118,7 @@ function normalizeStudyVaultDoc(item) {
  * Lists all Study Vault documents (index/metadata only).
  */
 export async function studyVaultList() {
-  const res = await fetch(`${apiPath("/study-vault")}`, {
-    headers: getAuthHeaders()
-  });
-  if (!res.ok) throw new Error(`Study vault list failed: ${res.status}`);
-  const data = await res.json().catch(() => ({}));
+  const data = await vaultApiRequest("/study-vault", {}, "Study vault list");
   const rawDocs = Array.isArray(data)
     ? data
     : Array.isArray(data.documents)
@@ -187,75 +135,42 @@ export async function studyVaultList() {
  * Downloads a full Study Vault document body.
  */
 export async function studyVaultFetch(docId) {
-  const res = await fetch(
-    `${apiPath("/study-vault")}?id=${encodeURIComponent(docId)}`,
-    { headers: getAuthHeaders() }
+  const data = await vaultApiRequest(
+    `/study-vault?id=${encodeURIComponent(docId)}`,
+    {},
+    "Study vault fetch"
   );
-  if (!res.ok) throw new Error(`Study vault fetch failed: ${res.status}`);
-  const data = await res.json().catch(() => ({}));
   return normalizeStudyVaultDoc(data.document || data.doc || data);
 }
 
 /**
  * Creates or updates a Study Vault document in separate file storage.
  */
-export async function studyVaultUpsert(doc) {
-  const payload = {
-    id: doc.id,
-    docId: doc.id,
-    name: doc.name,
-    content: doc.content || "",
-    chunkCount: doc.chunkCount || (Array.isArray(doc.chunks) ? doc.chunks.length : 0),
-    updatedAt: doc.updatedAt || Date.now()
-  };
-  const res = await fetch(`${apiPath("/study-vault")}`, {
-    method: "POST",
-    headers: getAuthHeaders({ "Content-Type": "application/json" }),
-    body: JSON.stringify(payload)
-  });
-  if (!res.ok) throw new Error(`Study vault upsert failed: ${res.status}`);
-  return res.json().catch(() => ({}));
+export function studyVaultUpsert(doc) {
+  return vaultApiRequest(
+    "/study-vault",
+    {
+      method: "POST",
+      json: {
+        id: doc.id,
+        docId: doc.id,
+        name: doc.name,
+        content: doc.content || "",
+        chunkCount: doc.chunkCount || (Array.isArray(doc.chunks) ? doc.chunks.length : 0),
+        updatedAt: doc.updatedAt || Date.now()
+      }
+    },
+    "Study vault upsert"
+  );
 }
 
 /**
  * Deletes a Study Vault document from separate file storage.
  */
-export async function studyVaultDelete(docId) {
-  const res = await fetch(
-    `${apiPath("/study-vault")}?id=${encodeURIComponent(docId)}`,
-    { method: "DELETE", headers: getAuthHeaders() }
+export function studyVaultDelete(docId) {
+  return vaultApiRequest(
+    `/study-vault?id=${encodeURIComponent(docId)}`,
+    { method: "DELETE" },
+    "Study vault delete"
   );
-  if (!res.ok) throw new Error(`Study vault delete failed: ${res.status}`);
-  return res.json().catch(() => ({}));
-}
-
-/**
- * Semantic search across vault documents.
- * Returns { results: [{docId, title, chunkIndex, snippet, score}] }
- */
-export async function vaultSearch(query, topK = 5) {
-  const res = await fetch(`${getApiBase()}/vault/search`, {
-    method: "POST",
-    headers: getAuthHeaders({ "Content-Type": "application/json" }),
-    body: JSON.stringify({ query, topK })
-  });
-  if (!res.ok) throw new Error(`Vault search failed: ${res.status}`);
-  return res.json();
-}
-
-/**
- * Formats vault search results as citation HTML snippets.
- */
-export function renderVaultCitations(results) {
-  if (!results || !results.length) return "";
-  const items = results
-    .map((r) =>
-      `<div class="vault-citation-row">` +
-        `<span class="vault-citation-doc">${escapeHtml(r.title)}</span>` +
-        `<span class="vault-citation-snippet">${escapeHtml(r.snippet)}</span>` +
-        (r.score ? `<span class="vault-citation-score">Score: ${r.score}</span>` : "") +
-      `</div>`
-    )
-    .join("");
-  return `<div class="vault-citations-panel"><div class="vault-citations-label">📚 Vault References</div>${items}</div>`;
 }

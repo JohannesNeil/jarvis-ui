@@ -1,3 +1,5 @@
+import { $ } from "./state.js";
+
 /* =============================================================================
    J.A.R.V.I.S. 3D GOLDEN NEURAL LATTICE HUD SPHERE
    Zero-dependency HTML5 Canvas 3D renderer:
@@ -284,16 +286,16 @@ function drawLatticeOnCanvas(canvas, core, now, rgb) {
 
 function getActiveHudTargets() {
   const targets = [];
-  const welcome = document.getElementById("welcome-view");
-  const core = document.getElementById("hud-core");
-  const canvas = document.getElementById("hud-canvas");
+  const welcome = $("welcome-view");
+  const core = $("hud-core");
+  const canvas = $("hud-canvas");
   if (welcome && core && canvas && !welcome.classList.contains("hidden") && welcome.offsetParent !== null) {
     targets.push({ core, canvas });
   }
 
-  const overlay = document.getElementById("voice-hud-overlay");
-  const vCore = document.getElementById("voice-hud-core");
-  const vCanvas = document.getElementById("voice-hud-canvas");
+  const overlay = $("voice-hud-overlay");
+  const vCore = $("voice-hud-core");
+  const vCanvas = $("voice-hud-canvas");
   if (overlay && vCore && vCanvas && !overlay.classList.contains("hidden")) {
     targets.push({ core: vCore, canvas: vCanvas });
   }
@@ -399,8 +401,8 @@ export function setHudState(newState) {
   currentHudState = validState;
 
   const cores = [
-    { core: document.getElementById("hud-core"), label: document.getElementById("hud-state-text") },
-    { core: document.getElementById("voice-hud-core"), label: document.getElementById("voice-hud-state-text") }
+    { core: $("hud-core"), label: $("hud-state-text") },
+    { core: $("voice-hud-core"), label: $("voice-hud-state-text") }
   ];
 
   const labelText = getHudStateLabel(validState);
@@ -472,9 +474,9 @@ function attachDragHandlers(core) {
 export function initHudCore() {
   buildFibonacciLattice();
 
-  const core = document.getElementById("hud-core");
+  const core = $("hud-core");
   if (core) {
-    let canvas = document.getElementById("hud-canvas");
+    let canvas = $("hud-canvas");
     if (!canvas) {
       canvas = document.createElement("canvas");
       canvas.id = "hud-canvas";
@@ -492,7 +494,7 @@ export function initHudCore() {
     }
   }
 
-  const vCore = document.getElementById("voice-hud-core");
+  const vCore = $("voice-hud-core");
   if (vCore) {
     attachDragHandlers(vCore);
   }
@@ -506,7 +508,7 @@ export function initHudCore() {
     }
   });
 
-  const welcome = document.getElementById("welcome-view");
+  const welcome = $("welcome-view");
   if (welcome) {
     const obs = new MutationObserver(() => {
       if (getActiveHudTargets().length) startHudAnimation();
@@ -515,7 +517,7 @@ export function initHudCore() {
     obs.observe(welcome, { attributes: true, attributeFilter: ["class", "style"] });
   }
 
-  const overlay = document.getElementById("voice-hud-overlay");
+  const overlay = $("voice-hud-overlay");
   if (overlay) {
     const obs = new MutationObserver(() => {
       if (getActiveHudTargets().length) startHudAnimation();

@@ -1,18 +1,20 @@
 import {
   ASSISTANT_NAME,
   DEFAULT_LOCAL_OLLAMA_MODEL,
-  MAX_FILE_CHARS,
   state,
-  getAuthHeaders,
+  authFetch,
+  isMobileDevice,
   uid,
   persistOfflineQueue,
   sanitizeLocalOllamaUrl
 } from "./state.js";
+import { downscaleImageFile } from "./files.js";
 import { escapeHtml, renderMarkdown, typesetMath, highlightCodeBlocks } from "./markdown.js";
 import {
   $,
   copyToClipboard,
   closeLeftSidebar,
+  getSourceSiteName,
   openSelectTextModal,
   openThinkingSteps,
   openSourceDetails,
@@ -38,13 +40,6 @@ let unauthorizedHandler = null;
 
 export function setChatUnauthorizedHandler(fn) {
   unauthorizedHandler = fn;
-}
-
-function isMobileDevice() {
-  return (
-    typeof navigator !== "undefined" &&
-    /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || "")
-  );
 }
 
 function isLoopbackOllamaUrl(url) {
@@ -325,21 +320,6 @@ function applyAssistantMeta(msg, meta) {
   if (Array.isArray(meta.thinkingSteps)) msg.thinkingSteps = meta.thinkingSteps;
 }
 
-function getSourceSiteName(citation = {}) {
-  if (citation && typeof citation.siteName === "string" && citation.siteName.trim()) {
-    return citation.siteName.trim();
-  }
-  if (citation && typeof citation.source === "string" && citation.source.trim()) {
-    return citation.source.trim();
-  }
-  if (citation && typeof citation.url === "string" && citation.url) {
-    try {
-      return new URL(citation.url).hostname.replace(/^www\./, "");
-    } catch {}
-  }
-  return "Source";
-}
-
 function stripVerifiedSourcesList(text) {
   const out = String(text || "");
   const re =
@@ -523,6 +503,7 @@ function buildAiMessageElement(msg) {
     const idx = Number(wrap.dataset.codeIdx);
     const btn = wrap.querySelector(".copy-code-btn");
     if (btn && codeBlocks[idx]) {
+      btn.dataset.prismWired = "true";
       btn.addEventListener("click", () => copyToClipboard(codeBlocks[idx].code, btn, "Copy"));
     }
   });
@@ -974,8 +955,6 @@ export function setPendingAttachment(att) {
 }
 
 const SUPPORTED_IMAGE_MIME_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
-const IMAGE_MAX_DIMENSION = 1400;
-const IMAGE_JPEG_QUALITY = 0.85;
 
 function isSupportedImageFile(file) {
   if (!file) return false;
@@ -985,49 +964,6 @@ function isSupportedImageFile(file) {
     SUPPORTED_IMAGE_MIME_TYPES.has(mime) ||
     /\.(png|jpe?g|webp)$/.test(name)
   );
-}
-
-function readFileAsDataUrl(file) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result || ""));
-    reader.onerror = () => reject(new Error("Failed to read image"));
-    reader.readAsDataURL(file);
-  });
-}
-
-function loadImageElement(src) {
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    img.onload = () => resolve(img);
-    img.onerror = () => reject(new Error("Failed to decode image"));
-    img.src = src;
-  });
-}
-
-async function downscaleImageFile(file) {
-  const sourceDataUrl = await readFileAsDataUrl(file);
-  const img = await loadImageElement(sourceDataUrl);
-  const longestSide = Math.max(img.width || 1, img.height || 1);
-  const scale = Math.min(1, IMAGE_MAX_DIMENSION / longestSide);
-  const width = Math.max(1, Math.round((img.width || 1) * scale));
-  const height = Math.max(1, Math.round((img.height || 1) * scale));
-
-  const canvas = document.createElement("canvas");
-  canvas.width = width;
-  canvas.height = height;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) throw new Error("Canvas is unavailable");
-  ctx.fillStyle = "#ffffff";
-  ctx.fillRect(0, 0, width, height);
-  ctx.drawImage(img, 0, 0, width, height);
-
-  const dataUrl = canvas.toDataURL("image/jpeg", IMAGE_JPEG_QUALITY);
-  return {
-    dataUrl,
-    data: dataUrl.includes(",") ? dataUrl.split(",")[1] : "",
-    mimeType: "image/jpeg"
-  };
 }
 
 export function removePendingImage(index) {
@@ -1102,189 +1038,6 @@ function renderPendingImageChips() {
 
   wrap.classList.remove("hidden");
   updateSendButtonState();
-}
-
-async function readFileAsAttachment(file) {
-  if (!file) return null;
-  const name = file.name || `pasted-${Date.now()}.png`;
-  const mimeType = file.type || "application/octet-stream";
-  const lower = name.toLowerCase();
-
-  if (mimeType.startsWith("image/") || /\.(png|jpe?g|gif|webp|bmp|svg)$/i.test(lower)) {
-    const dataUrl = await new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(String(reader.result || ""));
-      reader.onerror = () => reject(new Error("Failed to read image"));
-      reader.readAsDataURL(file);
-    });
-    const base64 = dataUrl.includes(",") ? dataUrl.split(",")[1] : "";
-    return {
-      type: "inline",
-      name,
-      mimeType: mimeType || "image/png",
-      data: base64,
-      dataUrl,
-      size: file.size
-    };
-  }
-
-  if (lower.endsWith(".pdf") || mimeType === "application/pdf") {
-    if (window.pdfjsLib) {
-      try {
-        const buf = await file.arrayBuffer();
-        if (!window.pdfjsLib.GlobalWorkerOptions.workerSrc) {
-          window.pdfjsLib.GlobalWorkerOptions.workerSrc =
-            "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
-        }
-        const pdf = await window.pdfjsLib.getDocument({ data: buf }).promise;
-        let text = "";
-        for (let i = 1; i <= pdf.numPages; i++) {
-          const page = await pdf.getPage(i);
-          const content = await page.getTextContent();
-          text += `\n--- Page ${i} ---\n` + content.items.map((item) => item.str).join(" ");
-          if (text.length >= MAX_FILE_CHARS) break;
-        }
-        const trimmed = text.trim().slice(0, MAX_FILE_CHARS);
-        if (trimmed) {
-          return {
-            type: "text",
-            name,
-            mimeType: "application/pdf",
-            content: trimmed,
-            size: file.size
-          };
-        }
-      } catch {
-        // Fall through to inline fallback if small
-      }
-    }
-    if (file.size <= 4 * 1024 * 1024) {
-      const dataUrl = await new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result || ""));
-        reader.onerror = () => reject(new Error("Failed to read PDF"));
-        reader.readAsDataURL(file);
-      });
-      const base64 = dataUrl.includes(",") ? dataUrl.split(",")[1] : "";
-      return {
-        type: "inline",
-        name,
-        mimeType: "application/pdf",
-        data: base64,
-        size: file.size
-      };
-    }
-    return null;
-  }
-
-  const isTextLike =
-    mimeType.startsWith("text/") ||
-    /\.(txt|md|markdown|json|csv|tsv|xml|yaml|yml|log|sql|py|js|mjs|cjs|ts|tsx|jsx|java|cs|c|cpp|h|hpp|ino|v|sv|vhd|asm|m|rs|go|html|css|sh|bat|ps1)$/i.test(
-      lower
-    );
-
-  if (isTextLike) {
-    const rawText = await file.text();
-    return {
-      type: "text",
-      name,
-      mimeType: mimeType || "text/plain",
-      content: rawText.slice(0, MAX_FILE_CHARS),
-      size: file.size
-    };
-  }
-
-  return null;
-}
-
-async function processMultipleFiles(fileList) {
-  const files = Array.from(fileList || []);
-  for (const file of files) {
-    try {
-      if (isSupportedImageFile(file)) {
-        await addPendingImage(file);
-        continue;
-      }
-      const att = await readFileAsAttachment(file);
-      if (att) addPendingAttachment(att);
-    } catch {
-      // Ignore individual unreadable file
-    }
-  }
-}
-
-let multiFileInitialized = false;
-function initMultiFileAttachments() {
-  if (multiFileInitialized) return;
-  multiFileInitialized = true;
-
-  const fileInput = $("file-input");
-  const dropOverlay = $("drop-overlay");
-  const promptInput = $("prompt-input");
-
-  if (fileInput) {
-    fileInput.addEventListener("change", async (e) => {
-      const files = Array.from(e.target.files || []);
-      if (files.length > 0) {
-        await processMultipleFiles(files);
-        e.target.value = "";
-      }
-    });
-  }
-
-  let dragDepth = 0;
-  document.addEventListener("dragenter", (e) => {
-    if (!e.dataTransfer?.types?.includes("Files")) return;
-    e.preventDefault();
-    dragDepth += 1;
-    if (dropOverlay) dropOverlay.classList.remove("hidden");
-  });
-
-  document.addEventListener("dragover", (e) => {
-    if (!e.dataTransfer?.types?.includes("Files")) return;
-    e.preventDefault();
-  });
-
-  document.addEventListener("dragleave", (e) => {
-    if (!e.dataTransfer?.types?.includes("Files")) return;
-    dragDepth = Math.max(0, dragDepth - 1);
-    if (dragDepth === 0 && dropOverlay) {
-      dropOverlay.classList.add("hidden");
-    }
-  });
-
-  document.addEventListener("drop", async (e) => {
-    if (!e.dataTransfer?.files?.length) return;
-    e.preventDefault();
-    dragDepth = 0;
-    if (dropOverlay) dropOverlay.classList.add("hidden");
-    await processMultipleFiles(e.dataTransfer.files);
-  });
-
-  const handlePaste = async (e) => {
-    const items = Array.from(e.clipboardData?.items || []);
-    const pastedFiles = [];
-    for (const item of items) {
-      if (item.kind === "file") {
-        const f = item.getAsFile();
-        if (f) pastedFiles.push(f);
-      }
-    }
-    if (pastedFiles.length > 0) {
-      e.preventDefault();
-      await processMultipleFiles(pastedFiles);
-    }
-  };
-
-  if (promptInput) {
-    promptInput.addEventListener("paste", handlePaste);
-  }
-}
-
-if (document.readyState === "loading") {
-  document.addEventListener("DOMContentLoaded", initMultiFileAttachments);
-} else {
-  initMultiFileAttachments();
 }
 
 function buildVaultContext(prompt) {
@@ -1576,13 +1329,7 @@ async function queryWorkerChat(payload, handlers = {}) {
   const { onToken = null, onMeta = null, onCitations = null, signal = undefined } =
     typeof handlers === "function" ? { onToken: handlers } : handlers;
 
-  const base = state.apiUrl.replace(/\/+$/, "");
-  if (!base) {
-    throw new Error("No Backend Server URL configured. Open the sidebar gear icon to set your API URL.");
-  }
-
   const reqHeaders = {
-    "Content-Type": "application/json",
     Accept: "text/event-stream, application/json",
     "X-Strict-Grounding": String(state.strictGrounding !== false),
     "X-Live-Comms": String(Boolean(state.liveComms))
@@ -1594,15 +1341,15 @@ async function queryWorkerChat(payload, handlers = {}) {
     reqHeaders["X-Uncensored-Model"] = state.uncensoredModel;
   }
 
-  const res = await fetch(`${base}/`, {
+  const res = await authFetch("/", {
     method: "POST",
-    headers: getAuthHeaders(reqHeaders),
-    body: JSON.stringify({
+    headers: reqHeaders,
+    json: {
       ...payload,
       skills: Array.isArray(payload?.skills) ? payload.skills : getEnabledSkillsForPayload(),
       liveComms: Boolean(state.liveComms),
       stream: true
-    }),
+    },
     signal
   });
 
@@ -1754,6 +1501,30 @@ async function queryWorkerChat(payload, handlers = {}) {
   return data;
 }
 
+function buildGeminiHistory(messages = []) {
+  return messages
+    .filter((m) => !m.pending && m.text)
+    .slice(-14)
+    .map((m) => ({
+      role: m.role === "ai" ? "model" : "user",
+      parts: [{ text: m.text }]
+    }));
+}
+
+function applyUpdatedWorkspace(updatedWorkspace, { persist = false } = {}) {
+  if (!updatedWorkspace) return;
+  if (Array.isArray(updatedWorkspace.schedule)) state.schedule = updatedWorkspace.schedule;
+  if (Array.isArray(updatedWorkspace.todos)) state.todos = updatedWorkspace.todos;
+  if (Array.isArray(updatedWorkspace.notes)) state.notes = updatedWorkspace.notes;
+  if (Array.isArray(updatedWorkspace.skills)) state.skills = updatedWorkspace.skills;
+  if (persist) saveLocalSnapshot();
+  renderSchedule();
+  renderTodos();
+  renderNotes();
+  renderCalendar();
+  renderSkills();
+}
+
 export async function sendMessage(overrideText = null) {
   if (state.isSending) {
     if (overrideText === null) abortActiveStream();
@@ -1790,13 +1561,7 @@ export async function sendMessage(overrideText = null) {
     conv.title === "New chat" ||
     /^jarvis$/i.test(conv.title.trim());
 
-  const geminiHistory = conv.messages
-    .filter((m) => !m.pending && m.text)
-    .slice(-14)
-    .map((m) => ({
-      role: m.role === "ai" ? "model" : "user",
-      parts: [{ text: m.text }]
-    }));
+  const geminiHistory = buildGeminiHistory(conv.messages);
 
   const userMsg = {
     id: uid(),
@@ -2178,17 +1943,7 @@ export async function sendMessage(overrideText = null) {
       openConfirmToolModal(data.confirmationSummary, data.pendingTool);
     }
 
-    if (data.updatedWorkspace) {
-      if (Array.isArray(data.updatedWorkspace.schedule)) state.schedule = data.updatedWorkspace.schedule;
-      if (Array.isArray(data.updatedWorkspace.todos)) state.todos = data.updatedWorkspace.todos;
-      if (Array.isArray(data.updatedWorkspace.notes)) state.notes = data.updatedWorkspace.notes;
-      if (Array.isArray(data.updatedWorkspace.skills)) state.skills = data.updatedWorkspace.skills;
-      renderSchedule();
-      renderTodos();
-      renderNotes();
-      renderCalendar();
-      renderSkills();
-    }
+    applyUpdatedWorkspace(data.updatedWorkspace);
 
     if (!spokenTriggered && (state.liveComms || state.voiceOutput)) {
       const finalSpoken = data.meta?.spokenSummary || extractSpokenSummary(rawFinalReply);
@@ -2242,12 +1997,10 @@ export async function executeConfirmedTool() {
   if (!pendingTool) return;
 
   const conv = getActiveConversation();
-  const base = state.apiUrl.replace(/\/+$/, "");
   try {
-    const res = await fetch(`${base}/confirm-tool`, {
+    const res = await authFetch("/confirm-tool", {
       method: "POST",
-      headers: getAuthHeaders({ "Content-Type": "application/json" }),
-      body: JSON.stringify({ pendingTool })
+      json: { pendingTool }
     });
     if (res.status === 401) {
       if (typeof unauthorizedHandler === "function") {
@@ -2256,18 +2009,7 @@ export async function executeConfirmedTool() {
       return;
     }
     const data = await res.json();
-    if (data.updatedWorkspace) {
-      if (Array.isArray(data.updatedWorkspace.schedule)) state.schedule = data.updatedWorkspace.schedule;
-      if (Array.isArray(data.updatedWorkspace.todos)) state.todos = data.updatedWorkspace.todos;
-      if (Array.isArray(data.updatedWorkspace.notes)) state.notes = data.updatedWorkspace.notes;
-      if (Array.isArray(data.updatedWorkspace.skills)) state.skills = data.updatedWorkspace.skills;
-      saveLocalSnapshot();
-      renderSchedule();
-      renderTodos();
-      renderNotes();
-      renderCalendar();
-      renderSkills();
-    }
+    applyUpdatedWorkspace(data.updatedWorkspace, { persist: true });
     if (conv) {
       conv.messages.push({
         id: uid(),
@@ -2313,13 +2055,7 @@ export async function flushOfflinePromptQueue() {
 
       const userIdx = conv.messages.findIndex((m) => m.id === item.msgId);
       const historySlice = userIdx > 0 ? conv.messages.slice(0, userIdx) : conv.messages;
-      const geminiHistory = historySlice
-        .filter((m) => !m.pending && m.text)
-        .slice(-14)
-        .map((m) => ({
-          role: m.role === "ai" ? "model" : "user",
-          parts: [{ text: m.text }]
-        }));
+      const geminiHistory = buildGeminiHistory(historySlice);
 
       let data = await queryWorkerChat({
         message: item.text,

@@ -1,8 +1,8 @@
 import {
-  DEFAULT_WORKER_URL,
   STORAGE_KEYS,
   state,
   uid,
+  getApiBase,
   hasValidSession,
   deriveVaultKeyB64,
   loadLocalData
@@ -205,7 +205,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     $("login-btn").disabled = true;
 
     try {
-      const base = state.apiUrl.replace(/\/+$/, "");
+      const base = getApiBase();
       const authRes = await fetch(`${base}/auth`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -244,7 +244,6 @@ document.addEventListener("DOMContentLoaded", async () => {
   });
 
   $("logout-btn").addEventListener("click", () => signOutWithReason(""));
-  $("sync-now-btn")?.addEventListener("click", () => pullCloudWorkspace());
   $("sync-now-modal-btn")?.addEventListener("click", async () => {
     const passInput = $("sync-passphrase-input");
     if (passInput) {
@@ -329,7 +328,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   $("rail-search-btn")?.addEventListener("click", () => {
     openLeftSidebar();
     requestAnimationFrame(() => {
-      const searchInput = $("conv-search") || $("chat-search");
+      const searchInput = $("conv-search");
       if (searchInput) {
         searchInput.focus();
         searchInput.select?.();
@@ -352,10 +351,6 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
   });
 
-  $("toggle-right-btn")?.addEventListener("click", () => {
-    if ($("right-sidebar").classList.contains("collapsed")) openRightSidebar();
-    else closeRightSidebar();
-  });
   $("close-right-btn").addEventListener("click", closeRightSidebar);
   $("drawer-backdrop").addEventListener("click", () => {
     closeLeftSidebar({ persist: false });
@@ -413,26 +408,65 @@ document.addEventListener("DOMContentLoaded", async () => {
   /* Global Drag & Drop */
   let dragDepth = 0;
   window.addEventListener("dragenter", (e) => {
+    if (!e.dataTransfer?.types?.includes("Files")) return;
     e.preventDefault();
     dragDepth++;
     $("drop-overlay").classList.remove("hidden");
   });
-  window.addEventListener("dragover", (e) => e.preventDefault());
-  window.addEventListener("dragleave", () => {
+  window.addEventListener("dragover", (e) => {
+    if (!e.dataTransfer?.types?.includes("Files")) return;
+    e.preventDefault();
+  });
+  window.addEventListener("dragleave", (e) => {
+    if (!e.dataTransfer?.types?.includes("Files")) return;
     dragDepth = Math.max(0, dragDepth - 1);
     if (!dragDepth) $("drop-overlay").classList.add("hidden");
   });
   window.addEventListener("drop", async (e) => {
+    if (!e.dataTransfer?.files?.length) return;
     e.preventDefault();
     dragDepth = 0;
     $("drop-overlay").classList.add("hidden");
-    if (e.dataTransfer?.files?.length) await handleIncomingFiles(e.dataTransfer.files);
+    await handleIncomingFiles(e.dataTransfer.files);
   });
 
   /* Workspace Inspector Tabs & Forms */
   document.querySelectorAll(".hub-tab").forEach((tab) => {
     tab.addEventListener("click", () => openCommandHubTab(tab.dataset.tab));
   });
+
+  async function upsertWithOverwriteConfirm({
+    collectionKey,
+    matchFn,
+    confirmTitle,
+    buildSummary,
+    buildUpdate,
+    buildCreate,
+    onDone
+  }) {
+    const list = state[collectionKey];
+    const existingIdx = list.findIndex(matchFn);
+    if (existingIdx >= 0) {
+      const ok = await confirmWorkspaceAction({
+        title: confirmTitle,
+        summary: buildSummary(list[existingIdx])
+      });
+      if (!ok) return;
+      list[existingIdx] = {
+        ...list[existingIdx],
+        ...buildUpdate(),
+        updatedAt: Date.now()
+      };
+    } else {
+      list.unshift({
+        id: uid(),
+        ...buildCreate(),
+        updatedAt: Date.now()
+      });
+    }
+    scheduleCloudSync();
+    onDone();
+  }
 
   $("sched-form").addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -441,39 +475,26 @@ document.addEventListener("DOMContentLoaded", async () => {
     const category = $("sched-tag").value;
     if (!title) return;
 
-    const existingIdx = state.schedule.findIndex(
-      (s) => String(s?.title || "").trim().toLowerCase() === title.toLowerCase()
-    );
-    if (existingIdx >= 0) {
-      const ok = await confirmWorkspaceAction({
-        title: "Overwrite Schedule Item",
-        summary: `Overwrite existing schedule item "${state.schedule[existingIdx].title}"?`
-      });
-      if (!ok) return;
-      state.schedule[existingIdx] = {
-        ...state.schedule[existingIdx],
-        title,
-        date: new Date().toISOString().slice(0, 10),
-        time,
-        category,
-        updatedAt: Date.now()
-      };
-    } else {
-      state.schedule.unshift({
-        id: uid(),
+    await upsertWithOverwriteConfirm({
+      collectionKey: "schedule",
+      matchFn: (s) => String(s?.title || "").trim().toLowerCase() === title.toLowerCase(),
+      confirmTitle: "Overwrite Schedule Item",
+      buildSummary: (s) => `Overwrite existing schedule item "${s.title}"?`,
+      buildUpdate: () => ({ date: new Date().toISOString().slice(0, 10), title, time, category }),
+      buildCreate: () => ({
         title,
         date: new Date().toISOString().slice(0, 10),
         time,
         category,
         done: false,
-        completedBy: null,
-        updatedAt: Date.now()
-      });
-    }
-    $("sched-title").value = "";
-    $("sched-time").value = "";
-    scheduleCloudSync();
-    renderSchedule();
+        completedBy: null
+      }),
+      onDone: () => {
+        $("sched-title").value = "";
+        $("sched-time").value = "";
+        renderSchedule();
+      }
+    });
   });
 
   $("todo-form").addEventListener("submit", async (e) => {
@@ -482,34 +503,18 @@ document.addEventListener("DOMContentLoaded", async () => {
     const priority = $("todo-priority").value;
     if (!text) return;
 
-    const existingIdx = state.todos.findIndex(
-      (t) => String(t?.text || "").trim().toLowerCase() === text.toLowerCase()
-    );
-    if (existingIdx >= 0) {
-      const ok = await confirmWorkspaceAction({
-        title: "Overwrite Task",
-        summary: `Overwrite existing task "${state.todos[existingIdx].text}"?`
-      });
-      if (!ok) return;
-      state.todos[existingIdx] = {
-        ...state.todos[existingIdx],
-        text,
-        priority,
-        updatedAt: Date.now()
-      };
-    } else {
-      state.todos.unshift({
-        id: uid(),
-        text,
-        priority,
-        done: false,
-        completedBy: null,
-        updatedAt: Date.now()
-      });
-    }
-    $("todo-text").value = "";
-    scheduleCloudSync();
-    renderTodos();
+    await upsertWithOverwriteConfirm({
+      collectionKey: "todos",
+      matchFn: (t) => String(t?.text || "").trim().toLowerCase() === text.toLowerCase(),
+      confirmTitle: "Overwrite Task",
+      buildSummary: (t) => `Overwrite existing task "${t.text}"?`,
+      buildUpdate: () => ({ text, priority }),
+      buildCreate: () => ({ text, priority, done: false, completedBy: null }),
+      onDone: () => {
+        $("todo-text").value = "";
+        renderTodos();
+      }
+    });
   });
 
   $("note-form").addEventListener("submit", async (e) => {
@@ -518,35 +523,19 @@ document.addEventListener("DOMContentLoaded", async () => {
     const content = $("note-body").value.trim();
     if (!title) return;
 
-    const existingIdx = state.notes.findIndex(
-      (n) => String(n?.title || "").trim().toLowerCase() === title.toLowerCase()
-    );
-    if (existingIdx >= 0) {
-      const ok = await confirmWorkspaceAction({
-        title: "Overwrite Note",
-        summary: `Overwrite existing note "${state.notes[existingIdx].title}"?`
-      });
-      if (!ok) return;
-      state.notes[existingIdx] = {
-        ...state.notes[existingIdx],
-        title,
-        content,
-        tag: "Engineering",
-        updatedAt: Date.now()
-      };
-    } else {
-      state.notes.unshift({
-        id: uid(),
-        title,
-        content,
-        tag: "Engineering",
-        updatedAt: Date.now()
-      });
-    }
-    $("note-title").value = "";
-    $("note-body").value = "";
-    scheduleCloudSync();
-    renderNotes();
+    await upsertWithOverwriteConfirm({
+      collectionKey: "notes",
+      matchFn: (n) => String(n?.title || "").trim().toLowerCase() === title.toLowerCase(),
+      confirmTitle: "Overwrite Note",
+      buildSummary: (n) => `Overwrite existing note "${n.title}"?`,
+      buildUpdate: () => ({ title, content, tag: "Engineering" }),
+      buildCreate: () => ({ title, content, tag: "Engineering" }),
+      onDone: () => {
+        $("note-title").value = "";
+        $("note-body").value = "";
+        renderNotes();
+      }
+    });
   });
 
   $("vault-drop-zone").addEventListener("click", () => $("vault-file-input").click());

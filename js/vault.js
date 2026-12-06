@@ -2,10 +2,8 @@
  * Study Vault AI Memory & Lightweight Book/Document Indexing
  * Extracts chapter/topic structure, concise summary, and overlapping BM25-searchable chunks.
  */
-import { state, uid, getAuthHeaders, MAX_FILE_CHARS } from "./state.js";
-import { vaultList, vaultUpsert, vaultDelete, vaultSearch, renderVaultCitations } from "./vault-api.js";
-
-export { vaultList, vaultUpsert, vaultDelete, vaultSearch, renderVaultCitations };
+import { state, uid, authFetch, MAX_FILE_CHARS } from "./state.js";
+import { readFileAsDataUrl, downscaleImageDataUrl } from "./files.js";
 
 const CHUNK_TARGET_CHARS = 520;
 const CHUNK_OVERLAP_CHARS = 80;
@@ -24,55 +22,10 @@ const VISION_JPEG_QUALITY = 0.85;
 const PDF_MAX_VISION_PAGES = 12;
 const PDF_TEXT_PAGE_THRESHOLD = 40;
 
-function fileToDataUrl(file) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result || ""));
-    reader.onerror = () => reject(new Error("Failed to read file"));
-    reader.readAsDataURL(file);
-  });
-}
-
-function loadImageElement(src) {
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    img.onload = () => resolve(img);
-    img.onerror = () => reject(new Error("Failed to decode image"));
-    img.src = src;
-  });
-}
-
-async function downscaleImageSource(sourceDataUrl) {
-  const img = await loadImageElement(sourceDataUrl);
-  const longestSide = Math.max(img.width || 1, img.height || 1);
-  const scale = Math.min(1, VISION_MAX_DIMENSION / longestSide);
-  const width = Math.max(1, Math.round((img.width || 1) * scale));
-  const height = Math.max(1, Math.round((img.height || 1) * scale));
-
-  const canvas = document.createElement("canvas");
-  canvas.width = width;
-  canvas.height = height;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) throw new Error("Canvas is unavailable");
-  ctx.fillStyle = "#ffffff";
-  ctx.fillRect(0, 0, width, height);
-  ctx.drawImage(img, 0, 0, width, height);
-
-  const dataUrl = canvas.toDataURL("image/jpeg", VISION_JPEG_QUALITY);
-  return {
-    dataUrl,
-    base64: dataUrl.includes(",") ? dataUrl.split(",")[1] : "",
-    mimeType: "image/jpeg"
-  };
-}
-
 async function analyzeImageWithVision(imageBase64, mimeType, prompt) {
-  const base = String(state.apiUrl || "").replace(/\/+$/, "");
-  if (!base) throw new Error("Worker URL is not configured.");
-  const res = await fetch(`${base}/vision`, {
+  const res = await authFetch("/vision", {
     method: "POST",
-    headers: getAuthHeaders({ "Content-Type": "application/json" }),
-    body: JSON.stringify({ imageBase64, mimeType, prompt })
+    json: { imageBase64, mimeType, prompt }
   });
   if (res.status === 401) throw new Error("UNAUTHORIZED");
   const data = await res.json().catch(() => ({}));
@@ -176,11 +129,14 @@ async function extractDocxText(file, report) {
 
 async function extractImageText(file, report) {
   report(`Analyzing ${file.name}...`);
-  const sourceDataUrl = await fileToDataUrl(file);
-  const processed = await downscaleImageSource(sourceDataUrl);
-  if (!processed.base64) throw new Error("Image could not be encoded.");
+  const sourceDataUrl = await readFileAsDataUrl(file);
+  const processed = await downscaleImageDataUrl(sourceDataUrl, {
+    maxDimension: VISION_MAX_DIMENSION,
+    quality: VISION_JPEG_QUALITY
+  });
+  if (!processed.data) throw new Error("Image could not be encoded.");
   const description = await analyzeImageWithVision(
-    processed.base64,
+    processed.data,
     processed.mimeType,
     [
       "Extract all study content from this image as clean Markdown.",

@@ -2,10 +2,11 @@
  * In-App Skills & Tools Manager + File / GitHub Importer
  * Supports OpenCode / Claude Code SKILL.md YAML frontmatter, .txt, .json, .zip, and GitHub URLs.
  */
-import { state, uid, recordDeletedSyncId } from "./state.js";
+import { state, uid } from "./state.js";
 import { escapeHtml } from "./markdown.js";
 import { $, confirmWorkspaceAction } from "./ui.js";
 import { scheduleCloudSync } from "./sync.js";
+import { confirmAndDeleteWorkspaceItem } from "./workspace.js";
 
 let editingSkillId = null;
 
@@ -399,17 +400,17 @@ export function renderSkills() {
       populateSkillFormForEdit(skill);
     });
 
-    card.querySelector(".skill-del-btn").addEventListener("click", async () => {
-      const ok = await confirmWorkspaceAction({
+    card.querySelector(".skill-del-btn").addEventListener("click", () => {
+      confirmAndDeleteWorkspaceItem({
+        collectionKey: "skills",
+        id: skill.id,
         title: "Delete Skill",
-        summary: `Delete skill "${skill.name}"?`
+        summary: `Delete skill "${skill.name}"?`,
+        onDeleted: () => {
+          if (editingSkillId === skill.id) resetSkillForm();
+          renderSkills();
+        }
       });
-      if (!ok) return;
-      recordDeletedSyncId(skill.id);
-      state.skills = state.skills.filter((x) => x.id !== skill.id);
-      if (editingSkillId === skill.id) resetSkillForm();
-      scheduleCloudSync();
-      renderSkills();
     });
 
     list.appendChild(card);

@@ -1,5 +1,14 @@
-import { state, STORAGE_KEYS, getAuthHeaders, persistLocal } from "./state.js";
-import { $, updateSyncStatusDetail, setEmblemHealthStatus } from "./ui.js";
+import {
+  $,
+  state,
+  STORAGE_KEYS,
+  hasValidSession,
+  getApiBase,
+  buildApiUrl,
+  authFetch,
+  persistLocal
+} from "./state.js";
+import { updateSyncStatusDetail, setEmblemHealthStatus } from "./ui.js";
 import { studyVaultFetch, studyVaultList, studyVaultUpsert } from "./vault-api.js";
 import { getCachedMedia, putCachedMedia } from "./files.js";
 import { indexVaultDocument } from "./vault.js";
@@ -17,16 +26,6 @@ export function registerSyncCallbacks(nextCallbacks) {
 
 export function saveLocalSnapshot() {
   persistLocal(callbacks.onCountsUpdated);
-}
-
-function getApiBase() {
-  return (state.apiUrl || "").replace(/\/+$/, "");
-}
-
-function buildApiUrl(path) {
-  const base = getApiBase();
-  if (!base) return "";
-  return /\/api$/i.test(base) ? `${base}${path}` : `${base}/api${path}`;
 }
 
 function buildLegacyUrl(path) {
@@ -209,20 +208,17 @@ export async function hydrateStudyVaultDocuments() {
   }
 }
 
-/**
- * Merges the separate-file Study Vault index into local state.
- */
-export async function syncStudyVaultIndex() {
-  const remoteDocs = await studyVaultList();
+function mergeVaultDocsIntoState(remoteDocs) {
   const existing = new Map((state.vault || []).map((doc) => [doc.id, doc]));
   const merged = [];
   const seen = new Set();
   const deleted = state.deletedSyncIds || {};
   for (const meta of remoteDocs) {
-    if (deleted[meta.id]) continue;
+    if (!meta || !meta.id || deleted[meta.id]) continue;
     seen.add(meta.id);
     const local = existing.get(meta.id);
-    const hasLocalBody = local && (local.content || (Array.isArray(local.chunks) && local.chunks.length));
+    const hasLocalBody =
+      local && (local.content || (Array.isArray(local.chunks) && local.chunks.length));
     if (hasLocalBody) {
       merged.push({
         ...local,
@@ -232,11 +228,17 @@ export async function syncStudyVaultIndex() {
         updatedAt: Number(meta.updatedAt || local.updatedAt || 0)
       });
     } else if (meta.content) {
-      merged.push(indexVaultDocument({ id: meta.id, name: meta.name, content: meta.content }));
+      merged.push(
+        indexVaultDocument({
+          id: meta.id,
+          name: meta.name || "Document",
+          content: meta.content
+        })
+      );
     } else {
       merged.push({
         id: meta.id,
-        docId: meta.id,
+        docId: meta.docId || meta.id,
         name: meta.name || "Document",
         size: Number(meta.size || 0),
         chunkCount: Number(meta.chunkCount || 0),
@@ -253,6 +255,14 @@ export async function syncStudyVaultIndex() {
     if (!seen.has(id) && !deleted[id]) merged.push(local);
   }
   state.vault = merged;
+}
+
+/**
+ * Merges the separate-file Study Vault index into local state.
+ */
+export async function syncStudyVaultIndex() {
+  const remoteDocs = await studyVaultList();
+  mergeVaultDocsIntoState(remoteDocs);
   await hydrateStudyVaultDocuments();
 }
 
@@ -263,49 +273,7 @@ function applyKvSyncSnapshot(snapshot) {
   if (Array.isArray(snapshot.notes)) state.notes = snapshot.notes;
   if (Array.isArray(snapshot.skills)) state.skills = snapshot.skills;
   if (Array.isArray(snapshot.vault)) {
-    const existing = new Map((state.vault || []).map((doc) => [doc.id, doc]));
-    const merged = [];
-    const seen = new Set();
-    const deleted = state.deletedSyncIds || {};
-    for (const meta of snapshot.vault) {
-      if (!meta || !meta.id || deleted[meta.id]) continue;
-      seen.add(meta.id);
-      const local = existing.get(meta.id);
-      if (local && (local.content || (Array.isArray(local.chunks) && local.chunks.length))) {
-        merged.push({
-          ...local,
-          name: meta.name || local.name,
-          size: Number(meta.size || local.size || 0),
-          chunkCount: Number(meta.chunkCount || local.chunkCount || 0),
-          updatedAt: Number(meta.updatedAt || local.updatedAt || 0)
-        });
-      } else if (meta.content) {
-        merged.push(indexVaultDocument({
-          id: meta.id,
-          name: meta.name || "Document",
-          content: meta.content
-        }));
-      } else {
-        merged.push({
-          id: meta.id,
-          docId: meta.docId || meta.id,
-          name: meta.name || "Document",
-          size: Number(meta.size || 0),
-          chunkCount: Number(meta.chunkCount || 0),
-          summary: "",
-          chapters: [],
-          chunks: [],
-          content: "",
-          updatedAt: Number(meta.updatedAt || Date.now()),
-          needsHydration: true
-        });
-      }
-    }
-    // Preserve local docs that are not in the remote index (offline uploads).
-    for (const [id, local] of existing) {
-      if (!seen.has(id) && !deleted[id]) merged.push(local);
-    }
-    state.vault = merged;
+    mergeVaultDocsIntoState(snapshot.vault);
     hydrateStudyVaultDocuments().catch(() => {});
   }
   if (Array.isArray(snapshot.chats) && snapshot.chats.length) {
@@ -354,21 +322,19 @@ function applyKvSyncSnapshot(snapshot) {
 
 export async function syncKvWorkspace({ render = true } = {}) {
   if (!state.syncPassphrase) return { ok: false, skipped: true };
-  if (!state.sessionToken || !state.vaultKeyB64 || state.sessionExpiresAt <= Date.now()) {
+  if (!hasValidSession()) {
     return { ok: false, unauthorized: true };
   }
   if (typeof navigator !== "undefined" && !navigator.onLine) {
     return { ok: false, offline: true };
   }
-  const base = state.apiUrl.replace(/\/+$/, "");
-  if (!base) return { ok: false };
+  if (!getApiBase()) return { ok: false };
 
   try {
     updateSyncStatusDetail("Syncing with KV cloud...");
-    const res = await fetch(`${base}/sync`, {
+    const res = await authFetch("/sync", {
       method: "POST",
-      headers: getAuthHeaders({ "Content-Type": "application/json" }),
-      body: JSON.stringify({ merge: true, snapshot: buildKvSyncSnapshot() })
+      json: { merge: true, snapshot: buildKvSyncSnapshot() }
     });
     if (res.status === 401) return { ok: false, unauthorized: true };
     const data = await res.json().catch(() => ({}));
@@ -391,17 +357,13 @@ export async function syncKvWorkspace({ render = true } = {}) {
 }
 
 export async function pullCloudWorkspace() {
-  if (!state.sessionToken || !state.vaultKeyB64 || state.sessionExpiresAt <= Date.now()) {
+  if (!hasValidSession()) {
     return "unauthorized";
   }
-  const base = state.apiUrl.replace(/\/+$/, "");
   setSyncStatus("syncing");
   let workspaceOk = false;
   try {
-    const res = await fetch(`${base}/workspace`, {
-      method: "GET",
-      headers: getAuthHeaders()
-    });
+    const res = await authFetch("/workspace");
     if (res.status === 401 || res.status === 423) {
       setSyncStatus("offline");
       return "unauthorized";
@@ -452,7 +414,7 @@ export async function pullCloudWorkspace() {
 
 export function scheduleCloudSync() {
   saveLocalSnapshot();
-  if (!state.sessionToken || !state.vaultKeyB64 || state.sessionExpiresAt <= Date.now()) return;
+  if (!hasValidSession()) return;
   if (typeof navigator !== "undefined" && !navigator.onLine) {
     enqueueOfflineMutation("workspace");
     return;
@@ -476,16 +438,14 @@ function buildMediaRecord(mediaId, asset) {
 }
 
 async function postMediaAsset(asset) {
-  const headers = getAuthHeaders({ "Content-Type": "application/json" });
-  const primary = buildApiUrl("/media");
+  const primary = buildApiUrl("/media", { apiPrefix: true });
   const legacy = buildLegacyUrl("/media");
   const endpoints = [primary, legacy].filter(Boolean);
   for (const endpoint of endpoints) {
     try {
-      const res = await fetch(endpoint, {
+      const res = await authFetch(endpoint, {
         method: "POST",
-        headers,
-        body: JSON.stringify(asset)
+        json: asset
       });
       if (res.status === 404 && endpoint !== endpoints[endpoints.length - 1]) continue;
       if (!res.ok) return null;
@@ -501,10 +461,9 @@ async function postMediaAsset(asset) {
 }
 
 export async function uploadMediaAsset(asset) {
-  if (!state.sessionToken || !state.vaultKeyB64 || state.sessionExpiresAt <= Date.now()) {
+  if (!hasValidSession() || !getApiBase()) {
     return null;
   }
-  if (!getApiBase()) return null;
   const data = await postMediaAsset(asset);
   if (!data?.id) return null;
   const record = buildMediaRecord(data.id, { ...asset, ...data });
@@ -537,24 +496,20 @@ export async function fetchMediaAsset(mediaId) {
     return normalized;
   }
 
-  if (!state.sessionToken || !state.vaultKeyB64 || state.sessionExpiresAt <= Date.now()) {
+  if (!hasValidSession() || !getApiBase()) {
     return null;
   }
-  if (!getApiBase()) return null;
 
+  const primary = buildApiUrl("/media", { apiPrefix: true });
+  const legacy = buildLegacyUrl("/media");
   const endpoints = [
-    `${buildApiUrl("/media")}?id=${encodeURIComponent(mediaId)}`,
-    buildLegacyUrl("/media")
-      ? `${buildLegacyUrl("/media")}?id=${encodeURIComponent(mediaId)}`
-      : ""
+    `${primary}?id=${encodeURIComponent(mediaId)}`,
+    legacy ? `${legacy}?id=${encodeURIComponent(mediaId)}` : ""
   ].filter(Boolean);
 
   for (const endpoint of endpoints) {
     try {
-      const res = await fetch(endpoint, {
-        method: "GET",
-        headers: getAuthHeaders()
-      });
+      const res = await authFetch(endpoint);
       if (res.status === 404 && endpoint !== endpoints[endpoints.length - 1]) continue;
       if (!res.ok) return null;
       const data = await res.json().catch(() => ({}));
@@ -581,13 +536,12 @@ export async function resolveMediaDataUrl(mediaId) {
 }
 
 export async function pushCloudWorkspace() {
-  if (!state.sessionToken || !state.vaultKeyB64 || state.sessionExpiresAt <= Date.now()) return;
+  if (!hasValidSession()) return;
   if (typeof navigator !== "undefined" && !navigator.onLine) {
     enqueueOfflineMutation("workspace");
     setSyncStatus("offline");
     return;
   }
-  const base = state.apiUrl.replace(/\/+$/, "");
   setSyncStatus("syncing");
   try {
     const compactConversations = state.conversations.slice(0, 30).map((c) => ({
@@ -660,10 +614,9 @@ export async function pushCloudWorkspace() {
       }))
     };
 
-    const res = await fetch(`${base}/workspace`, {
+    const res = await authFetch("/workspace", {
       method: "POST",
-      headers: getAuthHeaders({ "Content-Type": "application/json" }),
-      body: JSON.stringify(payload)
+      json: payload
     });
     if (res.status === 401 && typeof callbacks.onUnauthorized === "function") {
       callbacks.onUnauthorized("Session expired. Please sign in again.");

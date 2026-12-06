@@ -3,7 +3,7 @@
    Zero-dependency Web Speech API (SpeechRecognition + speechSynthesis)
    ============================================================================= */
 
-import { DEFAULT_SPEECH_RATE, STORAGE_KEYS, getAuthHeaders, state } from "./state.js";
+import { $, DEFAULT_SPEECH_RATE, STORAGE_KEYS, authFetch, isMobileDevice, state } from "./state.js";
 import { setHudState, setHudVoiceLevel } from "./hud.js";
 
 const SpeechRecognitionCtor =
@@ -73,13 +73,6 @@ let mediaStartedAt = 0;
 let mediaMimeType = "";
 let sessionGotTranscript = false;
 
-function isMobileDevice() {
-  return (
-    typeof navigator !== "undefined" &&
-    /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || "")
-  );
-}
-
 function canUseMediaRecorder() {
   return (
     typeof window !== "undefined" &&
@@ -104,10 +97,6 @@ let forceMediaRecorder = isMobileDevice() || !SpeechRecognitionCtor;
 
 function hasAnySttSupport() {
   return Boolean(SpeechRecognitionCtor || canUseMediaRecorder());
-}
-
-function $(id) {
-  return document.getElementById(id);
 }
 
 export function isAndroidDevice() {
@@ -767,16 +756,11 @@ function extensionForMime(mime) {
 }
 
 async function transcribeAudioBlob(blob, mimeType) {
-  const base = String(state.apiUrl || "").replace(/\/+$/, "");
-  if (!base) {
-    throw new Error("Worker URL is not configured.");
-  }
   const ext = extensionForMime(mimeType || blob.type);
   const form = new FormData();
   form.append("audio", blob, `voice.${ext}`);
-  const res = await fetch(`${base}/transcribe`, {
+  const res = await authFetch("/transcribe", {
     method: "POST",
-    headers: getAuthHeaders(),
     body: form
   });
   const data = await res.json().catch(() => ({}));

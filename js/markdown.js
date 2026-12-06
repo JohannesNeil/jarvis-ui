@@ -30,21 +30,25 @@ const PRISM_LANG_ALIASES = {
   bash: "bash",
   sh: "bash",
   yaml: "yaml",
-  yml: "yaml"
+  yml: "yaml",
+  latex: "latex",
+  tex: "latex"
 };
 
 export function normalizeCodeLang(rawLang) {
-  const clean = String(rawLang || "").trim().toLowerCase().replace(/^language-/, "");
+  const clean = String(rawLang || "").trim().toLowerCase().replace(/^language-/, "").replace(/^lang-/, "");
   if (!clean) return "";
   return PRISM_LANG_ALIASES[clean] || clean;
 }
 
 export function escapeHtml(str) {
+  if (str === null || str === undefined) return "";
   return String(str)
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
 }
 
 function sanitizeSafeUrl(rawUrl) {

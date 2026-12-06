@@ -222,6 +222,15 @@ export const state = {
   offlineQueue: []
 };
 
+export const $ = (id) => document.getElementById(id);
+
+export function isMobileDevice() {
+  return (
+    typeof navigator !== "undefined" &&
+    /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || "")
+  );
+}
+
 export function uid() {
   return Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 }
@@ -232,6 +241,20 @@ export function hasValidSession() {
     state.vaultKeyB64 &&
     state.sessionExpiresAt > Date.now()
   );
+}
+
+export function getApiBase(overrideUrl = state.apiUrl) {
+  return String(overrideUrl || "").trim().replace(/\/+$/, "");
+}
+
+export function buildApiUrl(path, { apiPrefix = false, baseUrl } = {}) {
+  const base = getApiBase(baseUrl);
+  if (!base) return "";
+  const cleanPath = path.startsWith("/") ? path : `/${path}`;
+  if (apiPrefix) {
+    return /\/api$/i.test(base) ? `${base}${cleanPath}` : `${base}/api${cleanPath}`;
+  }
+  return `${base}${cleanPath}`;
 }
 
 export function getAuthHeaders(extra = {}) {
@@ -246,6 +269,26 @@ export function getAuthHeaders(extra = {}) {
     headers["X-Sync-Passphrase"] = state.syncPassphrase;
   }
   return headers;
+}
+
+export async function authFetch(
+  pathOrUrl,
+  { method = "GET", headers = {}, body, json, signal, apiPrefix = false, baseUrl } = {}
+) {
+  const url = /^https?:\/\//i.test(pathOrUrl)
+    ? pathOrUrl
+    : buildApiUrl(pathOrUrl, { apiPrefix, baseUrl });
+  if (!url) {
+    throw new Error("No Backend Server URL configured. Open Settings to set your API URL.");
+  }
+  const mergedHeaders =
+    json !== undefined ? { "Content-Type": "application/json", ...headers } : headers;
+  return fetch(url, {
+    method,
+    headers: getAuthHeaders(mergedHeaders),
+    body: json !== undefined ? JSON.stringify(json) : body,
+    signal
+  });
 }
 
 export function recordDeletedSyncId(id) {
