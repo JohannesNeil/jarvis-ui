@@ -1524,23 +1524,40 @@ code[class*="language-"] {
 .inline-source-pill {
   display: inline-flex;
   align-items: center;
-  margin: 0 2px;
-  padding: 1px 6px;
+  vertical-align: middle;
+  height: 20px;
+  line-height: 1;
+  margin-left: 5px;
+  padding: 0 8px;
   border-radius: 999px;
-  font-family: var(--font-mono, monospace);
-  font-size: 0.72rem;
-  font-weight: 600;
-  color: #ffe082;
-  background: rgba(255, 179, 0, 0.12);
-  border: 1px solid rgba(255, 179, 0, 0.38);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  max-width: 108px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border: none;
   cursor: pointer;
-  vertical-align: baseline;
-  transition: background 0.15s ease, border-color 0.15s ease;
+  background: rgba(255, 255, 255, 0.1);
+  color: #9aa0a6;
+  transition: background 0.15s ease, color 0.15s ease;
 }
 
 .inline-source-pill:hover {
-  background: rgba(255, 179, 0, 0.24);
-  border-color: #ffb300;
+  background: rgba(255, 255, 255, 0.16);
+  color: #e8eaed;
+}
+
+[data-theme="light"] .inline-source-pill {
+  background: rgba(0, 0, 0, 0.06);
+  color: #5f6368;
+}
+
+[data-theme="light"] .inline-source-pill:hover {
+  background: rgba(0, 0, 0, 0.11);
+  color: #202124;
 }
 
 .verified-sources-drawer {

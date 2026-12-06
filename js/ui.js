@@ -373,6 +373,21 @@ export function closeThinkingSteps() {
   if (sheet) sheet.style.transform = "";
 }
 
+function getSourceSiteName(citation = {}) {
+  if (citation && typeof citation.siteName === "string" && citation.siteName.trim()) {
+    return citation.siteName.trim();
+  }
+  if (citation && typeof citation.source === "string" && citation.source.trim()) {
+    return citation.source.trim();
+  }
+  if (citation && typeof citation.url === "string" && citation.url) {
+    try {
+      return new URL(citation.url).hostname.replace(/^www\./, "");
+    } catch {}
+  }
+  return "Source";
+}
+
 function ensureSourceDetailsModal() {
   let modal = $("source-details-modal");
   if (modal) return modal;
@@ -387,14 +402,15 @@ function ensureSourceDetailsModal() {
     `<div class="source-details-backdrop" data-source-close="backdrop"></div>` +
     `<div class="source-details-window" role="document">` +
       `<div class="source-details-head">` +
-        `<span class="source-details-num"></span>` +
+        `<span class="source-details-num source-details-site"></span>` +
         `<button class="source-details-close" type="button" aria-label="Close source details">&times;</button>` +
       `</div>` +
       `<div class="source-details-body">` +
         `<h3 class="source-details-title" id="source-details-title"></h3>` +
-        `<div class="source-details-publisher"></div>` +
+        `<div class="source-details-publisher hidden"></div>` +
         `<p class="source-details-snippet"></p>` +
-        `<a class="source-details-url" target="_blank" rel="noopener noreferrer"></a>` +
+        `<a class="source-details-url" target="_blank" rel="noopener noreferrer" style="word-break: break-all;"></a>` +
+        `<a class="source-details-open" target="_blank" rel="noopener noreferrer">Open source ↗</a>` +
       `</div>` +
     `</div>`;
   document.body.appendChild(modal);
@@ -413,11 +429,9 @@ function ensureSourceDetailsModal() {
 export function openSourceDetails(citation = {}, srcNum = 0) {
   const modal = ensureSourceDetailsModal();
   const num = Number(srcNum) || 0;
+  const siteName = getSourceSiteName(citation);
   const title = String(
-    citation.title || citation.source || citation.publisher || (num ? `Source ${num}` : "Source")
-  ).trim();
-  const publisher = String(
-    citation.publisher || (citation.source && citation.source !== title ? citation.source : "")
+    citation.title || citation.headline || citation.name || (num ? `Source ${num}` : "Source")
   ).trim();
   const snippet = String(
     citation.snippet ||
@@ -435,15 +449,16 @@ export function openSourceDetails(citation = {}, srcNum = 0) {
   const publisherEl = modal.querySelector(".source-details-publisher");
   const snippetEl = modal.querySelector(".source-details-snippet");
   const urlEl = modal.querySelector(".source-details-url");
+  const openEl = modal.querySelector(".source-details-open");
 
-  if (numEl) numEl.textContent = num ? `Source ${num}` : "Source";
+  if (numEl) numEl.textContent = siteName;
   if (titleEl) {
     titleEl.textContent = title;
     titleEl.classList.toggle("hidden", !title);
   }
   if (publisherEl) {
-    publisherEl.textContent = publisher;
-    publisherEl.classList.toggle("hidden", !publisher);
+    publisherEl.textContent = "";
+    publisherEl.classList.add("hidden");
   }
   if (snippetEl) snippetEl.textContent = snippet;
   if (urlEl) {
@@ -455,6 +470,15 @@ export function openSourceDetails(citation = {}, srcNum = 0) {
       urlEl.removeAttribute("href");
       urlEl.textContent = "";
       urlEl.classList.add("hidden");
+    }
+  }
+  if (openEl) {
+    if (url) {
+      openEl.href = url;
+      openEl.classList.remove("hidden");
+    } else {
+      openEl.removeAttribute("href");
+      openEl.classList.add("hidden");
     }
   }
 

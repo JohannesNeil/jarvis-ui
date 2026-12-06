@@ -387,6 +387,11 @@ export async function pushCloudWorkspace() {
             role: m.role,
             text: m.text || "",
             ...(compactAttachments.length ? { attachments: compactAttachments } : {}),
+            ...(Array.isArray(m.sources) && m.sources.length ? { sources: m.sources } : {}),
+            ...(Array.isArray(m.citations) && m.citations.length ? { citations: m.citations } : {}),
+            ...(Array.isArray(m.thinkingSteps) && m.thinkingSteps.length
+              ? { thinkingSteps: m.thinkingSteps }
+              : {}),
             ...(m.generatedImageMediaId ? { generatedImageMediaId: m.generatedImageMediaId } : {}),
             ...(m.generatedSvgMediaId ? { generatedSvgMediaId: m.generatedSvgMediaId } : {})
           };

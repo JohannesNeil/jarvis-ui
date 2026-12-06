@@ -324,6 +324,28 @@ function applyAssistantMeta(msg, meta) {
   if (Array.isArray(meta.thinkingSteps)) msg.thinkingSteps = meta.thinkingSteps;
 }
 
+function getSourceSiteName(citation = {}) {
+  if (citation && typeof citation.siteName === "string" && citation.siteName.trim()) {
+    return citation.siteName.trim();
+  }
+  if (citation && typeof citation.source === "string" && citation.source.trim()) {
+    return citation.source.trim();
+  }
+  if (citation && typeof citation.url === "string" && citation.url) {
+    try {
+      return new URL(citation.url).hostname.replace(/^www\./, "");
+    } catch {}
+  }
+  return "Source";
+}
+
+function stripVerifiedSourcesList(text) {
+  const out = String(text || "");
+  const re =
+    /(?:\n[ \t]*){0,2}(?:#{1,6}[ \t]*)?(?:\*\*)?Verified Sources(?:\*\*)?[ \t]*:?[ \t]*\n(?:[ \t]*(?:[-*•]|\d+[.)])[ \t]+[^\n]*(?:\n|$))+/i;
+  return out.replace(re, "\n").trimEnd();
+}
+
 function decorateInlineSourcePills(contentEl, citations) {
   if (!contentEl) return;
   const valid = (Array.isArray(citations) ? citations : []).filter(
@@ -331,23 +353,27 @@ function decorateInlineSourcePills(contentEl, citations) {
   );
   if (!valid.length) return;
 
+  const markerRe = /\[(?:Source[ \t]*)?(\d+(?:[ \t]*[,;][ \t]*\d+)*)\]/gi;
   const walker = document.createTreeWalker(contentEl, NodeFilter.SHOW_TEXT);
   const textNodes = [];
   let node;
   while ((node = walker.nextNode())) {
     const parent = node.parentElement;
     if (!parent || parent.closest("pre, code, a, button")) continue;
-    if (/\[[^\]]*\bSource\b[^\]]*\]/i.test(node.nodeValue || "")) {
+    if (/\[(?:Source[ \t]*)?\d+(?:[ \t]*[,;][ \t]*\d+)*\]/i.test(node.nodeValue || "")) {
       textNodes.push(node);
     }
   }
 
   textNodes.forEach((textNode) => {
-    const parts = String(textNode.nodeValue || "").split(/(\[[^\]]*\bSource\b[^\]]*\])/gi);
+    const parts = String(textNode.nodeValue || "").split(
+      /(\[(?:Source[ \t]*)?\d+(?:[ \t]*[,;][ \t]*\d+)*\])/gi
+    );
     if (parts.length <= 1) return;
     const frag = document.createDocumentFragment();
     parts.forEach((part) => {
-      if (/^\[[^\]]*\bSource\b[^\]]*\]$/i.test(part)) {
+      if (markerRe.test(part)) {
+        markerRe.lastIndex = 0;
         const nums = (part.match(/\d+/g) || []).map((n) => Number(n));
         if (!nums.length) {
           frag.appendChild(document.createTextNode(part));
@@ -363,9 +389,9 @@ function decorateInlineSourcePills(contentEl, citations) {
           const btn = document.createElement("button");
           btn.type = "button";
           btn.className = "inline-source-pill";
-          btn.textContent = String(srcNum);
+          btn.textContent = getSourceSiteName(citation);
           btn.dataset.sourceIdx = String(srcNum);
-          btn.title = citation.title || citation.source || `Source ${srcNum}`;
+          btn.title = citation.title || citation.source || getSourceSiteName(citation);
           btn.addEventListener("click", () => openSourceDetails(citation, srcNum));
           frag.appendChild(btn);
         });
@@ -416,8 +442,9 @@ function buildCitationsElement(citations, msgId = "") {
 
     const body = document.createElement("span");
     body.className = "verified-source-meta";
+    const siteName = getSourceSiteName(c);
     const label = c.title || c.source || "Verified Source";
-    const sourceHost = c.source && c.title && c.source !== c.title ? `${c.source} • ` : "";
+    const sourceHost = siteName && label && siteName !== label ? `${siteName} • ` : "";
     const timeSuffix = c.publishedAt ? ` • ${c.publishedAt}` : "";
     body.textContent = `${sourceHost}${label}${timeSuffix}`;
     item.title = c.url;
@@ -457,10 +484,13 @@ function buildAiMessageElement(msg) {
     return row;
   }
 
-  const displayText = stripRiposteTags(msg.text || "");
+  const sources = Array.isArray(msg.sources) && msg.sources.length ? msg.sources : msg.citations;
+  const hasSources = Array.isArray(sources) && sources.length > 0;
+  const rawDisplayText = stripRiposteTags(msg.text || "");
+  const displayText = hasSources ? stripVerifiedSourcesList(rawDisplayText) : rawDisplayText;
   const { html, codeBlocks } = renderMarkdown(displayText);
   content.innerHTML = html;
-  decorateInlineSourcePills(content, msg.citations);
+  decorateInlineSourcePills(content, sources);
   typesetMath(content);
 
   content.querySelectorAll(".code-wrapper").forEach((wrap) => {
@@ -474,7 +504,7 @@ function buildAiMessageElement(msg) {
   row.appendChild(head);
   row.appendChild(content);
 
-  const citationsEl = buildCitationsElement(msg.citations, msg.id);
+  const citationsEl = buildCitationsElement(sources, msg.id);
   if (citationsEl) {
     row.appendChild(citationsEl);
   }
@@ -1884,6 +1914,7 @@ export async function sendMessage(overrideText = null) {
 
   const handleStreamCitations = (citations) => {
     if (Array.isArray(citations) && citations.length) {
+      pendingMsg.sources = citations;
       pendingMsg.citations = citations;
     }
   };
@@ -1988,6 +2019,7 @@ export async function sendMessage(overrideText = null) {
       }
     }
     if (Array.isArray(data.citations) && data.citations.length) {
+      pendingMsg.sources = data.citations;
       pendingMsg.citations = data.citations;
     }
     if (data.generatedImage) pendingMsg.generatedImage = data.generatedImage;
@@ -2205,12 +2237,20 @@ export async function flushOfflinePromptQueue() {
         conv.messages[userIdx].queuedOffline = false;
       }
 
+      const queuedSources =
+        Array.isArray(data.sources) && data.sources.length
+          ? data.sources
+          : Array.isArray(data.citations) && data.citations.length
+          ? data.citations
+          : undefined;
       const aiMsg = {
         id: uid(),
         role: "ai",
         text: stripSpokenTags(data.reply || "") || "I didn't receive a valid response, sir.",
         meta: data.meta || undefined,
-        citations: Array.isArray(data.citations) && data.citations.length ? data.citations : undefined,
+        sources: queuedSources,
+        citations: queuedSources,
+        thinkingSteps: Array.isArray(data.meta?.thinkingSteps) ? data.meta.thinkingSteps : undefined,
         generatedImage: data.generatedImage || undefined,
         generatedSvg: data.generatedSvg || undefined
       };
