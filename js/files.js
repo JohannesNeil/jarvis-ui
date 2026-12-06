@@ -1,5 +1,90 @@
 import { state, getAuthHeaders, MAX_FILE_CHARS } from "./state.js";
 
+/* ================= INDEXEDDB MEDIA CACHE (jarvis-media-cache) ================= */
+const MEDIA_DB_NAME = "jarvis-media-cache";
+const MEDIA_DB_VERSION = 1;
+const MEDIA_STORE = "media";
+
+let mediaDbPromise = null;
+
+function openMediaDb() {
+  if (typeof indexedDB === "undefined") return Promise.reject(new Error("IndexedDB unavailable"));
+  if (mediaDbPromise) return mediaDbPromise;
+  mediaDbPromise = new Promise((resolve, reject) => {
+    const request = indexedDB.open(MEDIA_DB_NAME, MEDIA_DB_VERSION);
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      if (!db.objectStoreNames.contains(MEDIA_STORE)) {
+        db.createObjectStore(MEDIA_STORE, { keyPath: "mediaId" });
+      }
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error || new Error("Failed to open media cache"));
+  }).catch((err) => {
+    mediaDbPromise = null;
+    throw err;
+  });
+  return mediaDbPromise;
+}
+
+/**
+ * Stores a media asset locally by mediaId.
+ * Record: { mediaId, name, mimeType, kind, dataUrl, svg, content }
+ */
+export async function putCachedMedia(record) {
+  if (!record || !record.mediaId) return null;
+  try {
+    const db = await openMediaDb();
+    const payload = {
+      mediaId: String(record.mediaId),
+      name: record.name || "media",
+      mimeType: record.mimeType || "",
+      kind: record.kind || "",
+      dataUrl: record.dataUrl || null,
+      svg: record.svg || null,
+      content: record.content || null,
+      updatedAt: Date.now()
+    };
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(MEDIA_STORE, "readwrite");
+      tx.objectStore(MEDIA_STORE).put(payload);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    return payload;
+  } catch {
+    return null;
+  }
+}
+
+export async function getCachedMedia(mediaId) {
+  if (!mediaId) return null;
+  try {
+    const db = await openMediaDb();
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction(MEDIA_STORE, "readonly");
+      const req = tx.objectStore(MEDIA_STORE).get(String(mediaId));
+      req.onsuccess = () => resolve(req.result || null);
+      req.onerror = () => reject(req.error);
+    });
+  } catch {
+    return null;
+  }
+}
+
+export async function removeCachedMedia(mediaId) {
+  if (!mediaId) return;
+  try {
+    const db = await openMediaDb();
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(MEDIA_STORE, "readwrite");
+      tx.objectStore(MEDIA_STORE).delete(String(mediaId));
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  } catch {}
+}
+
 async function uploadLargeMediaToWorker(file) {
   const base = state.apiUrl.replace(/\/+$/, "");
   const res = await fetch(`${base}/upload`, {

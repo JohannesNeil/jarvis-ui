@@ -998,14 +998,49 @@
       <!-- STUDY VAULT PANEL -->
       <div id="panel-vault" class="hub-panel hidden">
         <div class="section-bar">
-          <span class="section-title">Study Vault (RAG)</span>
+          <span class="section-title">Study Vault</span>
         </div>
-        <input id="vault-file-input" type="file" class="hidden" accept=".pdf,.docx,.doc,.png,.jpg,.jpeg,.webp,.txt,.md,.markdown,.json,.csv,.html,.xml,.js,.py,.cs,.java" multiple />
-        <div id="vault-drop-zone" class="vault-drop-btn">
-          <strong>+ Upload Study Material</strong>
-          <span>Engineering PDFs, PPTX decks, code &amp; notes</span>
+
+        <div class="vault-segmented" role="tablist" aria-label="Study Vault mode">
+          <button id="vault-tab-notes" class="vault-seg-btn active" type="button" role="tab" aria-selected="true" data-vault-view="notes">Vault Notes (.md)</button>
+          <button id="vault-tab-docs" class="vault-seg-btn" type="button" role="tab" aria-selected="false" data-vault-view="docs">Study Docs</button>
         </div>
-        <div id="vault-list" class="hub-list"></div>
+
+        <!-- OBSIDIAN VAULT MARKDOWN BROWSER / EDITOR -->
+        <div id="vault-notes-view" class="vault-notes-view">
+          <div class="vault-notes-toolbar">
+            <button id="vault-notes-refresh-btn" class="mini-btn" type="button">Refresh</button>
+            <span id="vault-notes-status" class="vault-notes-status"></span>
+          </div>
+          <div id="vault-notes-list" class="hub-list"></div>
+
+          <div id="vault-note-panel" class="vault-note-panel hidden">
+            <div class="vault-note-head">
+              <button id="vault-note-back-btn" class="mini-btn" type="button" title="Back to notes">&larr;</button>
+              <span id="vault-note-path" class="vault-note-path"></span>
+              <div class="vault-note-mode-toggle">
+                <button id="vault-note-preview-btn" class="mini-btn active" type="button">Preview</button>
+                <button id="vault-note-edit-btn" class="mini-btn" type="button">Edit</button>
+              </div>
+            </div>
+            <div id="vault-note-rendered" class="vault-note-rendered"></div>
+            <textarea id="vault-note-editor" class="hub-textarea vault-note-editor hidden" spellcheck="false" placeholder="Raw Markdown..."></textarea>
+            <div class="vault-note-actions">
+              <span id="vault-note-save-status" class="vault-note-save-status"></span>
+              <button id="vault-note-save-btn" class="hub-submit-btn vault-note-save-btn" type="button">Save to Vault</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- STUDY DOCUMENTS (RAG) -->
+        <div id="vault-docs-view" class="vault-docs-view hidden">
+          <input id="vault-file-input" type="file" class="hidden" accept=".pdf,.docx,.doc,.png,.jpg,.jpeg,.webp,.txt,.md,.markdown,.json,.csv,.html,.xml,.js,.py,.cs,.java" multiple />
+          <div id="vault-drop-zone" class="vault-drop-btn">
+            <strong>+ Upload Study Material</strong>
+            <span>Engineering PDFs, PPTX decks, code &amp; notes</span>
+          </div>
+          <div id="vault-list" class="hub-list"></div>
+        </div>
       </div>
 
       <!-- SKILLS & TOOLS MANAGER PANEL -->

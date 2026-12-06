@@ -1,6 +1,8 @@
 import { state, STORAGE_KEYS, getAuthHeaders, persistLocal } from "./state.js";
 import { $, updateSyncStatusDetail, setEmblemHealthStatus } from "./ui.js";
-import { vaultUpsert } from "./vault-api.js";
+import { studyVaultFetch, studyVaultList, studyVaultUpsert } from "./vault-api.js";
+import { getCachedMedia, putCachedMedia } from "./files.js";
+import { indexVaultDocument } from "./vault.js";
 
 let syncTimer = null;
 let callbacks = {
@@ -15,6 +17,22 @@ export function registerSyncCallbacks(nextCallbacks) {
 
 export function saveLocalSnapshot() {
   persistLocal(callbacks.onCountsUpdated);
+}
+
+function getApiBase() {
+  return (state.apiUrl || "").replace(/\/+$/, "");
+}
+
+function buildApiUrl(path) {
+  const base = getApiBase();
+  if (!base) return "";
+  return /\/api$/i.test(base) ? `${base}${path}` : `${base}/api${path}`;
+}
+
+function buildLegacyUrl(path) {
+  const base = getApiBase();
+  if (!base || /\/api$/i.test(base)) return "";
+  return `${base}${path}`;
 }
 
 export function setSyncStatus(status) {
@@ -126,7 +144,18 @@ function buildKvSyncSnapshot() {
     todos: Array.isArray(state.todos) ? state.todos : [],
     notes: Array.isArray(state.notes) ? state.notes : [],
     skills: Array.isArray(state.skills) ? state.skills : [],
-    vault: Array.isArray(state.vault) ? state.vault : [],
+    // Study Vault bodies live in separate files (/api/study-vault). Keep the
+    // sync blob to lightweight metadata only so workspace.json stays small.
+    vault: Array.isArray(state.vault)
+      ? state.vault.map((v) => ({
+          id: v.id,
+          docId: v.docId || v.id,
+          name: v.name || "Document",
+          size: Number(v.size || (v.content ? v.content.length : 0)),
+          chunkCount: Number(v.chunkCount || (Array.isArray(v.chunks) ? v.chunks.length : 0)),
+          updatedAt: Number(v.updatedAt || 0)
+        }))
+      : [],
     chats: Array.isArray(state.conversations) ? state.conversations : [],
     preferences: {
       theme: state.theme,
@@ -138,13 +167,147 @@ function buildKvSyncSnapshot() {
   };
 }
 
+let hydratingVaultDocs = false;
+
+/**
+ * Pulls full Study Vault document bodies from separate-file storage for any
+ * metadata-only entries received through the lightweight KV sync snapshot.
+ */
+export async function hydrateStudyVaultDocuments() {
+  if (hydratingVaultDocs) return;
+  const pending = (state.vault || []).filter(
+    (doc) =>
+      doc &&
+      doc.needsHydration &&
+      !doc.content &&
+      !(Array.isArray(doc.chunks) && doc.chunks.length)
+  );
+  if (!pending.length) return;
+  hydratingVaultDocs = true;
+  try {
+    for (const doc of pending.slice(0, 25)) {
+      try {
+        const full = await studyVaultFetch(doc.id);
+        if (full && full.content) {
+          const indexed = indexVaultDocument({
+            id: doc.id,
+            name: full.name || doc.name,
+            content: full.content
+          });
+          Object.assign(doc, indexed, { needsHydration: false });
+        } else {
+          doc.needsHydration = false;
+        }
+      } catch {
+        doc.needsHydration = false;
+      }
+    }
+    saveLocalSnapshot();
+    if (typeof callbacks.onRenderAll === "function") callbacks.onRenderAll();
+  } finally {
+    hydratingVaultDocs = false;
+  }
+}
+
+/**
+ * Merges the separate-file Study Vault index into local state.
+ */
+export async function syncStudyVaultIndex() {
+  const remoteDocs = await studyVaultList();
+  const existing = new Map((state.vault || []).map((doc) => [doc.id, doc]));
+  const merged = [];
+  const seen = new Set();
+  const deleted = state.deletedSyncIds || {};
+  for (const meta of remoteDocs) {
+    if (deleted[meta.id]) continue;
+    seen.add(meta.id);
+    const local = existing.get(meta.id);
+    const hasLocalBody = local && (local.content || (Array.isArray(local.chunks) && local.chunks.length));
+    if (hasLocalBody) {
+      merged.push({
+        ...local,
+        name: meta.name || local.name,
+        size: Number(meta.size || local.size || 0),
+        chunkCount: Number(meta.chunkCount || local.chunkCount || 0),
+        updatedAt: Number(meta.updatedAt || local.updatedAt || 0)
+      });
+    } else if (meta.content) {
+      merged.push(indexVaultDocument({ id: meta.id, name: meta.name, content: meta.content }));
+    } else {
+      merged.push({
+        id: meta.id,
+        docId: meta.id,
+        name: meta.name || "Document",
+        size: Number(meta.size || 0),
+        chunkCount: Number(meta.chunkCount || 0),
+        summary: meta.summary || "",
+        chapters: [],
+        chunks: [],
+        content: "",
+        updatedAt: Number(meta.updatedAt || Date.now()),
+        needsHydration: true
+      });
+    }
+  }
+  for (const [id, local] of existing) {
+    if (!seen.has(id) && !deleted[id]) merged.push(local);
+  }
+  state.vault = merged;
+  await hydrateStudyVaultDocuments();
+}
+
 function applyKvSyncSnapshot(snapshot) {
   if (!snapshot || typeof snapshot !== "object") return false;
   if (Array.isArray(snapshot.schedule)) state.schedule = snapshot.schedule;
   if (Array.isArray(snapshot.todos)) state.todos = snapshot.todos;
   if (Array.isArray(snapshot.notes)) state.notes = snapshot.notes;
   if (Array.isArray(snapshot.skills)) state.skills = snapshot.skills;
-  if (Array.isArray(snapshot.vault)) state.vault = snapshot.vault;
+  if (Array.isArray(snapshot.vault)) {
+    const existing = new Map((state.vault || []).map((doc) => [doc.id, doc]));
+    const merged = [];
+    const seen = new Set();
+    const deleted = state.deletedSyncIds || {};
+    for (const meta of snapshot.vault) {
+      if (!meta || !meta.id || deleted[meta.id]) continue;
+      seen.add(meta.id);
+      const local = existing.get(meta.id);
+      if (local && (local.content || (Array.isArray(local.chunks) && local.chunks.length))) {
+        merged.push({
+          ...local,
+          name: meta.name || local.name,
+          size: Number(meta.size || local.size || 0),
+          chunkCount: Number(meta.chunkCount || local.chunkCount || 0),
+          updatedAt: Number(meta.updatedAt || local.updatedAt || 0)
+        });
+      } else if (meta.content) {
+        merged.push(indexVaultDocument({
+          id: meta.id,
+          name: meta.name || "Document",
+          content: meta.content
+        }));
+      } else {
+        merged.push({
+          id: meta.id,
+          docId: meta.docId || meta.id,
+          name: meta.name || "Document",
+          size: Number(meta.size || 0),
+          chunkCount: Number(meta.chunkCount || 0),
+          summary: "",
+          chapters: [],
+          chunks: [],
+          content: "",
+          updatedAt: Number(meta.updatedAt || Date.now()),
+          needsHydration: true
+        });
+      }
+    }
+    // Preserve local docs that are not in the remote index (offline uploads).
+    for (const [id, local] of existing) {
+      if (!seen.has(id) && !deleted[id]) merged.push(local);
+    }
+    state.vault = merged;
+    hydrateStudyVaultDocuments().catch(() => {});
+  }
   if (Array.isArray(snapshot.chats) && snapshot.chats.length) {
     state.conversations = snapshot.chats;
     if (!state.conversations.some((c) => c.id === state.activeConvId)) {
@@ -269,6 +432,14 @@ export async function pullCloudWorkspace() {
       return false;
     }
 
+    if (workspaceOk || kvRes.ok) {
+      try {
+        await syncStudyVaultIndex();
+      } catch {
+        // Separate-file Study Vault index is optional; keep local state.
+      }
+    }
+
     saveLocalSnapshot();
     if (typeof callbacks.onRenderAll === "function") callbacks.onRenderAll();
     setSyncStatus("online");
@@ -292,28 +463,54 @@ export function scheduleCloudSync() {
 
 const mediaFetchCache = new Map();
 
+function buildMediaRecord(mediaId, asset) {
+  return {
+    mediaId,
+    name: asset?.name || asset?.fileName || "media",
+    mimeType: asset?.mimeType || "",
+    kind: asset?.kind || "",
+    dataUrl: asset?.dataUrl || null,
+    svg: asset?.svg || null,
+    content: asset?.content || null
+  };
+}
+
+async function postMediaAsset(asset) {
+  const headers = getAuthHeaders({ "Content-Type": "application/json" });
+  const primary = buildApiUrl("/media");
+  const legacy = buildLegacyUrl("/media");
+  const endpoints = [primary, legacy].filter(Boolean);
+  for (const endpoint of endpoints) {
+    try {
+      const res = await fetch(endpoint, {
+        method: "POST",
+        headers,
+        body: JSON.stringify(asset)
+      });
+      if (res.status === 404 && endpoint !== endpoints[endpoints.length - 1]) continue;
+      if (!res.ok) return null;
+      const data = await res.json().catch(() => ({}));
+      if (data?.ok && data?.id) return data;
+      if (data?.mediaId) return { ...data, id: data.mediaId };
+      return null;
+    } catch {
+      continue;
+    }
+  }
+  return null;
+}
+
 export async function uploadMediaAsset(asset) {
   if (!state.sessionToken || !state.vaultKeyB64 || state.sessionExpiresAt <= Date.now()) {
     return null;
   }
-  const base = state.apiUrl.replace(/\/+$/, "");
-  if (!base) return null;
-  try {
-    const res = await fetch(`${base}/media`, {
-      method: "POST",
-      headers: getAuthHeaders({ "Content-Type": "application/json" }),
-      body: JSON.stringify(asset)
-    });
-    if (!res.ok) return null;
-    const data = await res.json();
-    if (data?.ok && data?.id) {
-      mediaFetchCache.set(data.id, { ...asset, id: data.id });
-      return data;
-    }
-    return null;
-  } catch {
-    return null;
-  }
+  if (!getApiBase()) return null;
+  const data = await postMediaAsset(asset);
+  if (!data?.id) return null;
+  const record = buildMediaRecord(data.id, { ...asset, ...data });
+  mediaFetchCache.set(data.id, { ...asset, ...data, id: data.id });
+  putCachedMedia(record).catch(() => {});
+  return data;
 }
 
 export async function fetchMediaAsset(mediaId) {
@@ -321,26 +518,66 @@ export async function fetchMediaAsset(mediaId) {
   if (mediaFetchCache.has(mediaId)) {
     return mediaFetchCache.get(mediaId);
   }
+
+  // IndexedDB first — works across reloads and offline on this device.
+  const cached = await getCachedMedia(mediaId);
+  if (cached && (cached.dataUrl || cached.svg || cached.content)) {
+    const normalized = {
+      ok: true,
+      id: mediaId,
+      mediaId,
+      name: cached.name,
+      mimeType: cached.mimeType,
+      kind: cached.kind,
+      dataUrl: cached.dataUrl || null,
+      svg: cached.svg || null,
+      content: cached.content || null
+    };
+    mediaFetchCache.set(mediaId, normalized);
+    return normalized;
+  }
+
   if (!state.sessionToken || !state.vaultKeyB64 || state.sessionExpiresAt <= Date.now()) {
     return null;
   }
-  const base = state.apiUrl.replace(/\/+$/, "");
-  if (!base) return null;
-  try {
-    const res = await fetch(`${base}/media?id=${encodeURIComponent(mediaId)}`, {
-      method: "GET",
-      headers: getAuthHeaders()
-    });
-    if (!res.ok) return null;
-    const data = await res.json();
-    if (data?.ok) {
-      mediaFetchCache.set(mediaId, data);
-      return data;
+  if (!getApiBase()) return null;
+
+  const endpoints = [
+    `${buildApiUrl("/media")}?id=${encodeURIComponent(mediaId)}`,
+    buildLegacyUrl("/media")
+      ? `${buildLegacyUrl("/media")}?id=${encodeURIComponent(mediaId)}`
+      : ""
+  ].filter(Boolean);
+
+  for (const endpoint of endpoints) {
+    try {
+      const res = await fetch(endpoint, {
+        method: "GET",
+        headers: getAuthHeaders()
+      });
+      if (res.status === 404 && endpoint !== endpoints[endpoints.length - 1]) continue;
+      if (!res.ok) return null;
+      const data = await res.json().catch(() => ({}));
+      if (data?.ok || data?.dataUrl || data?.svg || data?.content) {
+        const normalized = { ...data, id: data.id || mediaId, mediaId: data.mediaId || mediaId };
+        mediaFetchCache.set(mediaId, normalized);
+        putCachedMedia(buildMediaRecord(mediaId, normalized)).catch(() => {});
+        return normalized;
+      }
+      return null;
+    } catch {
+      continue;
     }
-    return null;
-  } catch {
-    return null;
   }
+  return null;
+}
+
+/**
+ * Resolves a mediaId to a displayable data URL, checking IndexedDB first.
+ */
+export async function resolveMediaDataUrl(mediaId) {
+  const asset = await fetchMediaAsset(mediaId);
+  return asset?.dataUrl || null;
 }
 
 export async function pushCloudWorkspace() {
@@ -382,10 +619,19 @@ export async function pushCloudWorkspace() {
               ]
             : [];
 
+          const compactImages = Array.isArray(m.images)
+            ? m.images.map((img) => ({
+                mediaId: img.mediaId || null,
+                name: img.name || "image",
+                mimeType: img.mimeType || "image/jpeg"
+              }))
+            : [];
+
           return {
             id: m.id,
             role: m.role,
             text: m.text || "",
+            ...(compactImages.length ? { images: compactImages } : {}),
             ...(compactAttachments.length ? { attachments: compactAttachments } : {}),
             ...(Array.isArray(m.sources) && m.sources.length ? { sources: m.sources } : {}),
             ...(Array.isArray(m.citations) && m.citations.length ? { citations: m.citations } : {}),
@@ -409,6 +655,7 @@ export async function pushCloudWorkspace() {
       vaultCatalog: state.vault.map((v) => ({
         id: v.id,
         name: v.name,
+        chunkCount: Number(v.chunkCount || (Array.isArray(v.chunks) ? v.chunks.length : 0)),
         detail: `${(v.content ? v.content.length : v.size || 0).toLocaleString()} chars`
       }))
     };
@@ -438,14 +685,15 @@ export async function pushCloudWorkspace() {
 }
 
 /**
- * Syncs a newly added vault document to separate-file GitHub storage.
+ * Syncs a newly added Study Vault document to separate-file storage
+ * (/api/study-vault), keeping the main workspace sync blob small.
  * Called from the file upload handler after inserting into state.vault.
  * Non-fatal: failure only sets offline status.
  */
 export async function pushVaultDoc(doc) {
   if (!state.sessionToken || !state.vaultKeyB64 || !doc || !doc.id) return;
   try {
-    await vaultUpsert(doc.id, doc.name, doc.content || "");
+    await studyVaultUpsert(doc);
   } catch {
     setSyncStatus("offline");
   }

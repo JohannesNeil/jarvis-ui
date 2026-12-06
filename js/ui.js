@@ -27,6 +27,8 @@ import {
   setSelectedVoiceUri,
   isAndroidDevice
 } from "./voice.js";
+import { renderMarkdown, typesetMath, highlightCodeBlocks } from "./markdown.js";
+import { vaultFileList, vaultFileGet, vaultFileSave } from "./vault-api.js";
 
 export {
   initHudCore,
@@ -228,7 +230,168 @@ export function openCommandHubTab(tabName) {
     const panel = $("panel-" + name);
     if (panel) panel.classList.toggle("hidden", name !== tabName);
   });
+  if (tabName === "vault") loadVaultNotes();
   openRightSidebar();
+}
+
+/* ================= OBSIDIAN VAULT NOTES (.MD) BROWSER & EDITOR ================= */
+let vaultNotesLoaded = false;
+let vaultNotesLoading = false;
+let vaultNotesCache = [];
+let activeVaultNotePath = "";
+let vaultNoteMode = "preview";
+
+function setVaultView(view) {
+  const isNotes = view !== "docs";
+  const notesView = $("vault-notes-view");
+  const docsView = $("vault-docs-view");
+  const notesTab = $("vault-tab-notes");
+  const docsTab = $("vault-tab-docs");
+  if (notesView) notesView.classList.toggle("hidden", !isNotes);
+  if (docsView) docsView.classList.toggle("hidden", isNotes);
+  [notesTab, docsTab].forEach((btn) => {
+    if (!btn) return;
+    const active = btn.dataset.vaultView === (isNotes ? "notes" : "docs");
+    btn.classList.toggle("active", active);
+    btn.setAttribute("aria-selected", String(active));
+  });
+  if (isNotes) loadVaultNotes();
+}
+
+function setVaultNoteMode(mode) {
+  vaultNoteMode = mode === "edit" ? "edit" : "preview";
+  const rendered = $("vault-note-rendered");
+  const editor = $("vault-note-editor");
+  const previewBtn = $("vault-note-preview-btn");
+  const editBtn = $("vault-note-edit-btn");
+  if (rendered) rendered.classList.toggle("hidden", vaultNoteMode !== "preview");
+  if (editor) editor.classList.toggle("hidden", vaultNoteMode !== "edit");
+  previewBtn?.classList.toggle("active", vaultNoteMode === "preview");
+  editBtn?.classList.toggle("active", vaultNoteMode === "edit");
+  if (vaultNoteMode === "preview") renderVaultNotePreview();
+}
+
+function renderVaultNotePreview() {
+  const rendered = $("vault-note-rendered");
+  if (!rendered) return;
+  const editor = $("vault-note-editor");
+  const raw = editor ? editor.value : "";
+  const { html } = renderMarkdown(raw || "");
+  rendered.innerHTML = html || `<div class="empty-hint">This Markdown file is empty.</div>`;
+  try { highlightCodeBlocks(rendered); } catch {}
+  try { typesetMath(rendered); } catch {}
+}
+
+function renderVaultNotesList() {
+  const list = $("vault-notes-list");
+  if (!list) return;
+  list.innerHTML = "";
+  if (!vaultNotesCache.length) {
+    list.innerHTML = `<div class="empty-hint">No Markdown notes found. Make sure your Obsidian vault is synced to the worker.</div>`;
+    return;
+  }
+  const sorted = [...vaultNotesCache].sort((a, b) => String(a.path).localeCompare(String(b.path)));
+  for (const entry of sorted) {
+    const card = document.createElement("button");
+    card.type = "button";
+    card.className = "hub-card vault-note-item";
+    const folder = entry.path.includes("/") ? entry.path.slice(0, entry.path.lastIndexOf("/")) : "root";
+    card.innerHTML =
+      `<div class="hub-card-top">` +
+        `<span class="hub-card-title">${escapeHtml(entry.name || entry.path)}</span>` +
+        `<span class="badge">${escapeHtml(folder)}</span>` +
+      `</div>` +
+      `<div class="kv-row"><span>${escapeHtml(entry.path)}</span><span>${entry.content != null ? entry.content.length.toLocaleString() + " chars" : "tap to load"}</span></div>`;
+    card.addEventListener("click", () => openVaultNote(entry));
+    list.appendChild(card);
+  }
+}
+
+async function openVaultNote(entry) {
+  if (!entry) return;
+  activeVaultNotePath = entry.path;
+  const panel = $("vault-note-panel");
+  const pathEl = $("vault-note-path");
+  const editor = $("vault-note-editor");
+  const status = $("vault-note-save-status");
+  if (pathEl) pathEl.textContent = entry.path;
+  if (panel) panel.classList.remove("hidden");
+  if (status) status.textContent = "";
+  if (editor) editor.value = entry.content != null ? entry.content : "";
+  if (entry.content == null) {
+    if (editor) editor.value = "Loading...";
+    try {
+      const full = await vaultFileGet(entry.path);
+      entry.content = full?.content || "";
+      entry.name = full?.name || entry.name;
+      if (activeVaultNotePath === entry.path && editor) editor.value = entry.content;
+      renderVaultNotesList();
+    } catch (err) {
+      if (editor) editor.value = "";
+      if (status) status.textContent = err?.message || "Failed to load note";
+    }
+  }
+  setVaultNoteMode("preview");
+}
+
+async function loadVaultNotes(force = false) {
+  if (vaultNotesLoading) return;
+  if (vaultNotesLoaded && !force) return;
+  const status = $("vault-notes-status");
+  vaultNotesLoading = true;
+  if (status) status.textContent = "Loading notes...";
+  try {
+    const data = await vaultFileList();
+    vaultNotesCache = Array.isArray(data?.files) ? data.files : [];
+    vaultNotesLoaded = true;
+    if (status) {
+      status.textContent = vaultNotesCache.length
+        ? `${vaultNotesCache.length} Markdown file${vaultNotesCache.length === 1 ? "" : "s"}`
+        : "No Markdown files";
+    }
+    renderVaultNotesList();
+  } catch (err) {
+    if (status) status.textContent = err?.message || "Could not load vault notes";
+    if (!vaultNotesCache.length) renderVaultNotesList();
+  } finally {
+    vaultNotesLoading = false;
+  }
+}
+
+async function saveActiveVaultNote() {
+  const editor = $("vault-note-editor");
+  const status = $("vault-note-save-status");
+  const saveBtn = $("vault-note-save-btn");
+  if (!activeVaultNotePath || !editor) return;
+  const content = editor.value;
+  if (saveBtn) saveBtn.disabled = true;
+  if (status) status.textContent = "Saving...";
+  try {
+    await vaultFileSave(activeVaultNotePath, content);
+    const entry = vaultNotesCache.find((n) => n.path === activeVaultNotePath);
+    if (entry) entry.content = content;
+    if (status) status.textContent = "Saved to vault";
+    renderVaultNotePreview();
+    renderVaultNotesList();
+  } catch (err) {
+    if (status) status.textContent = err?.message || "Save failed";
+  } finally {
+    if (saveBtn) saveBtn.disabled = false;
+  }
+}
+
+function initVaultNotes() {
+  document.querySelectorAll("[data-vault-view]").forEach((btn) => {
+    btn.addEventListener("click", () => setVaultView(btn.dataset.vaultView));
+  });
+  $("vault-notes-refresh-btn")?.addEventListener("click", () => loadVaultNotes(true));
+  $("vault-note-preview-btn")?.addEventListener("click", () => setVaultNoteMode("preview"));
+  $("vault-note-edit-btn")?.addEventListener("click", () => setVaultNoteMode("edit"));
+  $("vault-note-back-btn")?.addEventListener("click", () => {
+    $("vault-note-panel")?.classList.add("hidden");
+    activeVaultNotePath = "";
+  });
+  $("vault-note-save-btn")?.addEventListener("click", saveActiveVaultNote);
 }
 
 let lastRailSignature = "";
@@ -2278,6 +2441,7 @@ function initBatch4() {
   initWelcomeBriefing();
   initSyntaxHighlighting();
   initDiagramInspection();
+  initVaultNotes();
 }
 
 if (document.readyState === "loading") {

@@ -2,7 +2,14 @@ import { ASSISTANT_NAME, state, uid, recordDeletedSyncId } from "./state.js";
 import { escapeHtml } from "./markdown.js";
 import { $, copyToClipboard, updateWelcomeBriefing, confirmWorkspaceAction } from "./ui.js";
 import { scheduleCloudSync } from "./sync.js";
-import { vaultDelete, vaultList, vaultUpsert, vaultSearch, renderVaultCitations } from "./vault-api.js";
+import {
+  vaultDelete,
+  vaultList,
+  vaultUpsert,
+  vaultSearch,
+  renderVaultCitations,
+  studyVaultDelete
+} from "./vault-api.js";
 import { parseNaturalDateTime, formatDateLabel, toIsoDate } from "./date-parser.js";
 
 export { vaultList, vaultUpsert, vaultDelete, vaultSearch, renderVaultCitations };
@@ -642,7 +649,8 @@ export function renderVault() {
   state.vault.forEach((doc) => {
     const card = document.createElement("div");
     card.className = "hub-card";
-    const chunkInfo = doc.chunkCount ? ` · ${doc.chunkCount} sections` : "";
+    const chunkCount = Number(doc.chunkCount || (Array.isArray(doc.chunks) ? doc.chunks.length : 0));
+    const chunkInfo = chunkCount ? ` · ${chunkCount} chunks` : "";
     card.innerHTML =
       `<div class="hub-card-top">` +
         `<div class="hub-card-title">${escapeHtml(doc.name)}</div>` +
@@ -659,9 +667,9 @@ export function renderVault() {
       state.vault = state.vault.filter((x) => x.id !== doc.id);
       scheduleCloudSync();
       renderVault();
-      // Also delete from GitHub vault storage if we have an id
+      // Also delete the separate-file Study Vault document if we have an id
       if (doc.id) {
-        try { await vaultDelete(doc.id); } catch { /* non-fatal */ }
+        try { await studyVaultDelete(doc.id); } catch { /* non-fatal */ }
       }
     });
     list.appendChild(card);

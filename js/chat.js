@@ -29,7 +29,8 @@ import {
   saveLocalSnapshot,
   scheduleCloudSync,
   uploadMediaAsset,
-  fetchMediaAsset
+  fetchMediaAsset,
+  resolveMediaDataUrl
 } from "./sync.js";
 import { renderSchedule, renderTodos, renderNotes, renderCalendar } from "./workspace.js";
 
@@ -718,11 +719,29 @@ export function renderActiveChat() {
           const tag = document.createElement("div");
           tag.className = "user-attachment-tag";
           const el = document.createElement("img");
-          el.src =
+          el.alt = img.name || "Image attachment";
+          const inlineSrc =
             img.dataUrl ||
             (img.data ? `data:${img.mimeType || "image/jpeg"};base64,${img.data}` : "");
-          el.alt = img.name || "Image attachment";
-          tag.appendChild(el);
+          if (inlineSrc) {
+            el.src = inlineSrc;
+          } else if (img.mediaId) {
+            tag.classList.add("loading");
+            tag.textContent = "Loading image...";
+            resolveMediaDataUrl(img.mediaId).then((src) => {
+              if (!src) {
+                tag.textContent = `Attached: ${img.name || "image"}`;
+                return;
+              }
+              tag.classList.remove("loading");
+              tag.textContent = "";
+              el.src = src;
+              tag.appendChild(el);
+            });
+          } else {
+            el.alt = img.name || "Image attachment";
+          }
+          if (el.src) tag.appendChild(el);
           imgRow.appendChild(tag);
         });
         row.appendChild(imgRow);
@@ -1786,6 +1805,7 @@ export async function sendMessage(overrideText = null) {
     images: images.map((img) => ({
       name: img.name,
       mimeType: img.mimeType || "image/jpeg",
+      mediaId: img.mediaId || null,
       data: img.data,
       dataUrl: img.dataUrl || ""
     })),
@@ -1800,24 +1820,55 @@ export async function sendMessage(overrideText = null) {
   };
   conv.messages.push(userMsg);
 
-  // Persist uploaded attachments under media/ in GitHub storage asynchronously
+  // Persist attachments and chat images to /api/media so only lightweight
+  // { mediaId, name, mimeType } descriptors are stored in chat history.
+  const mediaUploads = [];
   if (attachments.length) {
-    Promise.all(
-      attachments.map(async (att, idx) => {
-        if (att.mediaId || (!att.dataUrl && !att.content)) return;
-        const uploaded = await uploadMediaAsset({
-          kind: "attachment",
-          name: att.name,
-          mimeType: att.mimeType || "application/octet-stream",
-          dataUrl: att.dataUrl || null,
-          content: att.content || null,
-          size: att.size || (att.content ? att.content.length : 0)
-        });
-        if (uploaded?.id && userMsg.attachments[idx]) {
-          userMsg.attachments[idx].mediaId = uploaded.id;
-        }
-      })
-    ).then(() => {
+    mediaUploads.push(
+      Promise.all(
+        attachments.map(async (att, idx) => {
+          if (att.mediaId || (!att.dataUrl && !att.content)) return;
+          const uploaded = await uploadMediaAsset({
+            kind: "attachment",
+            name: att.name,
+            mimeType: att.mimeType || "application/octet-stream",
+            dataUrl: att.dataUrl || null,
+            content: att.content || null,
+            size: att.size || (att.content ? att.content.length : 0)
+          });
+          if (uploaded?.id && userMsg.attachments[idx]) {
+            userMsg.attachments[idx].mediaId = uploaded.id;
+          }
+        })
+      )
+    );
+  }
+  if (images.length) {
+    mediaUploads.push(
+      Promise.all(
+        images.map(async (img, idx) => {
+          if (img.mediaId || (!img.dataUrl && !img.data)) return;
+          const uploaded = await uploadMediaAsset({
+            kind: "image",
+            name: img.name || `image-${idx + 1}.jpg`,
+            mimeType: img.mimeType || "image/jpeg",
+            dataUrl: img.dataUrl || null,
+            data: img.data || null,
+            size: img.size || 0
+          });
+          if (uploaded?.id && userMsg.images[idx]) {
+            userMsg.images[idx].mediaId = uploaded.id;
+            // Keep only the lightweight descriptor in chat history; the raw
+            // bytes now live in IndexedDB and /api/media for any device.
+            delete userMsg.images[idx].data;
+            delete userMsg.images[idx].dataUrl;
+          }
+        })
+      )
+    );
+  }
+  if (mediaUploads.length) {
+    Promise.all(mediaUploads).then(() => {
       scheduleCloudSync();
     });
   }
@@ -2095,6 +2146,24 @@ export async function sendMessage(overrideText = null) {
     }
     if (data.meta?.generatedSvgMediaId) {
       pendingMsg.generatedSvgMediaId = data.meta.generatedSvgMediaId;
+    }
+    if (data.generatedImage && !pendingMsg.generatedImageMediaId) {
+      const uploaded = await uploadMediaAsset({
+        kind: "image",
+        name: "generated-visual.png",
+        mimeType: "image/png",
+        dataUrl: data.generatedImage
+      });
+      if (uploaded?.id) pendingMsg.generatedImageMediaId = uploaded.id;
+    }
+    if (data.generatedSvg && !pendingMsg.generatedSvgMediaId) {
+      const uploaded = await uploadMediaAsset({
+        kind: "svg",
+        name: "generated-diagram.svg",
+        mimeType: "image/svg+xml",
+        svg: data.generatedSvg
+      });
+      if (uploaded?.id) pendingMsg.generatedSvgMediaId = uploaded.id;
     }
     if (Array.isArray(data.meta?.pythonExecutions) && data.meta.pythonExecutions.length) {
       pendingMsg.pythonExecutions = data.meta.pythonExecutions;
