@@ -269,7 +269,7 @@ export function renderConversationList() {
       saveLocalSnapshot();
       renderConversationList();
       renderActiveChat();
-      if (window.innerWidth <= 1024) closeLeftSidebar();
+      if (window.innerWidth <= 768) closeLeftSidebar({ persist: false });
     });
 
     item.appendChild(meta);
@@ -467,8 +467,32 @@ function buildAiMessageElement(msg) {
   head.className = "ai-msg-head";
   head.innerHTML =
     `<div class="ai-avatar">` +
-      `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">` +
-        `<polygon points="12 2 19 21 12 17 5 21 12 2"></polygon>` +
+      `<svg class="jarvis-star-icon" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">` +
+        `<defs>` +
+          `<linearGradient id="j-silver-bright" x1="8" y1="4" x2="36" y2="42" gradientUnits="userSpaceOnUse">` +
+            `<stop offset="0%" stop-color="#ffffff"/>` +
+            `<stop offset="55%" stop-color="#e2e8f0"/>` +
+            `<stop offset="100%" stop-color="#94a3b8"/>` +
+          `</linearGradient>` +
+          `<linearGradient id="j-silver-mid" x1="12" y1="10" x2="40" y2="44" gradientUnits="userSpaceOnUse">` +
+            `<stop offset="0%" stop-color="#cbd5e1"/>` +
+            `<stop offset="100%" stop-color="#64748b"/>` +
+          `</linearGradient>` +
+          `<linearGradient id="j-silver-dark" x1="20" y1="18" x2="34" y2="46" gradientUnits="userSpaceOnUse">` +
+            `<stop offset="0%" stop-color="#64748b"/>` +
+            `<stop offset="100%" stop-color="#1e293b"/>` +
+          `</linearGradient>` +
+        `</defs>` +
+        `<polygon points="24,2 24,21 20.8,17.8" fill="url(#j-silver-bright)"/>` +
+        `<polygon points="24,2 27.2,17.8 24,21" fill="url(#j-silver-mid)"/>` +
+        `<polygon points="45,21 24,21 27.2,17.8" fill="url(#j-silver-bright)"/>` +
+        `<polygon points="45,21 27.2,24.5 24,21" fill="url(#j-silver-dark)"/>` +
+        `<polygon points="24,46 20.8,24.5 24,21" fill="url(#j-silver-mid)"/>` +
+        `<polygon points="24,46 24,21 27.2,24.5" fill="url(#j-silver-dark)"/>` +
+        `<polygon points="3,21 20.8,17.8 24,21" fill="#ffffff"/>` +
+        `<polygon points="3,21 24,21 20.8,24.5" fill="url(#j-silver-mid)"/>` +
+        `<polygon points="24,2 27.2,17.8 45,21 27.2,24.5 24,46 20.8,24.5 3,21 20.8,17.8"` +
+                 ` stroke="#e2e8f0" stroke-opacity="0.45" stroke-width="0.6" stroke-linejoin="miter"/>` +
       `</svg>` +
     `</div>` +
     `<span class="ai-msg-head-name">${escapeHtml(state.assistantName || ASSISTANT_NAME)}</span>`;

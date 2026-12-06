@@ -142,15 +142,23 @@
 }
 
 .ai-avatar {
-  width: 22px;
-  height: 22px;
-  border-radius: 6px;
-  background: var(--blue-soft);
-  color: var(--blue-primary);
-  display: flex;
+  width: 18px;
+  height: 18px;
+  border-radius: 0 !important;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+}
+
+.ai-avatar .jarvis-star-icon {
+  width: 18px;
+  height: 18px;
+  display: block;
 }
 
 .ai-content {

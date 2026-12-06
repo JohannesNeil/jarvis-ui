@@ -60,14 +60,18 @@ export function applyAssistantIdentity() {
 
   const profileName = document.querySelector(".profile-name");
   if (profileName) profileName.textContent = callsign;
-  const profileAvatar = document.querySelector(".profile-avatar");
-  if (profileAvatar) {
-    const initials = callsign
-      .replace(/[^a-zA-Z0-9 ]/g, "")
-      .trim()
-      .slice(0, 2)
-      .toUpperCase();
-    profileAvatar.textContent = initials || "AD";
+  const initials = callsign
+    .replace(/[^a-zA-Z0-9 ]/g, "")
+    .trim()
+    .slice(0, 2)
+    .toUpperCase() || "AD";
+  document.querySelectorAll(".profile-avatar").forEach((el) => {
+    el.textContent = initials;
+  });
+  const railProfile = $("rail-profile-badge");
+  if (railProfile) {
+    railProfile.title = callsign;
+    railProfile.setAttribute("data-tooltip", callsign);
   }
 }
 
@@ -141,39 +145,75 @@ export function applyTheme(theme) {
   const moonIcon = $("theme-icon-moon");
   if (sunIcon) sunIcon.classList.toggle("hidden", state.theme === "light");
   if (moonIcon) moonIcon.classList.toggle("hidden", state.theme === "dark");
+  const railSunIcon = $("rail-theme-icon-sun");
+  const railMoonIcon = $("rail-theme-icon-moon");
+  if (railSunIcon) railSunIcon.classList.toggle("hidden", state.theme === "light");
+  if (railMoonIcon) railMoonIcon.classList.toggle("hidden", state.theme === "dark");
   applyAccentTheme(state.accentTheme);
 }
 
 export function syncBackdrop() {
-  const isMobile = window.innerWidth <= 1024;
+  const leftIsDrawer = window.innerWidth <= 768;
+  const rightIsDrawer = window.innerWidth <= 1024;
   const leftSidebar = $("left-sidebar");
   const rightSidebar = $("right-sidebar");
   const backdrop = $("drawer-backdrop");
   if (!leftSidebar || !rightSidebar || !backdrop) return;
   const leftOpen = !leftSidebar.classList.contains("collapsed");
   const rightOpen = !rightSidebar.classList.contains("collapsed");
-  backdrop.classList.toggle("active", isMobile && (leftOpen || rightOpen));
+  backdrop.classList.toggle("active", (leftIsDrawer && leftOpen) || (rightIsDrawer && rightOpen));
 }
 
-export function openLeftSidebar() {
-  if (window.innerWidth <= 1024 && $("right-sidebar")) $("right-sidebar").classList.add("collapsed");
-  if ($("left-sidebar")) $("left-sidebar").classList.remove("collapsed");
+export function openLeftSidebar({ persist = true } = {}) {
+  if (window.innerWidth <= 768 && $("right-sidebar")) {
+    $("right-sidebar").classList.add("collapsed");
+  }
+  const left = $("left-sidebar");
+  if (left) {
+    left.classList.remove("collapsed", "sidebar-collapsed");
+  }
+  document.body.classList.remove("sidebar-collapsed");
+  if (persist && window.innerWidth > 768) {
+    localStorage.setItem(STORAGE_KEYS.sidebarCollapsed, "false");
+  }
   syncBackdrop();
 }
 
-export function closeLeftSidebar() {
-  if ($("left-sidebar")) $("left-sidebar").classList.add("collapsed");
+export function closeLeftSidebar({ persist = true } = {}) {
+  const left = $("left-sidebar");
+  if (left) {
+    left.classList.add("collapsed", "sidebar-collapsed");
+  }
+  document.body.classList.add("sidebar-collapsed");
+  if (persist && window.innerWidth > 768) {
+    localStorage.setItem(STORAGE_KEYS.sidebarCollapsed, "true");
+  }
   syncBackdrop();
+}
+
+export function restoreSidebarCollapsedState() {
+  if (window.innerWidth > 768) {
+    const savedCollapsed = localStorage.getItem(STORAGE_KEYS.sidebarCollapsed) === "true";
+    if (savedCollapsed) closeLeftSidebar({ persist: false });
+    else openLeftSidebar({ persist: false });
+  } else {
+    closeLeftSidebar({ persist: false });
+  }
 }
 
 export function openRightSidebar() {
-  if (window.innerWidth <= 1024 && $("left-sidebar")) $("left-sidebar").classList.add("collapsed");
+  if (window.innerWidth <= 768 && $("left-sidebar")) {
+    closeLeftSidebar({ persist: false });
+  }
   if ($("right-sidebar")) $("right-sidebar").classList.remove("collapsed");
   syncBackdrop();
 }
 
 export function closeRightSidebar() {
   if ($("right-sidebar")) $("right-sidebar").classList.add("collapsed");
+  document.querySelectorAll(".rail-workspace-btn").forEach((btn) => {
+    btn.classList.remove("active");
+  });
   syncBackdrop();
 }
 
@@ -181,11 +221,109 @@ export function openCommandHubTab(tabName) {
   document.querySelectorAll(".hub-tab").forEach((t) => {
     t.classList.toggle("active", t.dataset.tab === tabName);
   });
+  document.querySelectorAll(".rail-workspace-btn").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.railHubTab === tabName);
+  });
   ["schedule", "todo", "notes", "vault", "skills"].forEach((name) => {
     const panel = $("panel-" + name);
     if (panel) panel.classList.toggle("hidden", name !== tabName);
   });
   openRightSidebar();
+}
+
+let lastRailSignature = "";
+let railObserver = null;
+
+function extractNavButtonLabel(btn) {
+  const leftSpan = btn.querySelector(".nav-link-left");
+  if (leftSpan) {
+    const clone = leftSpan.cloneNode(true);
+    clone.querySelectorAll("svg").forEach((s) => s.remove());
+    const text = clone.textContent.replace(/\s+/g, " ").trim();
+    if (text) return text;
+  }
+  return (
+    btn.dataset.label ||
+    btn.getAttribute("aria-label") ||
+    btn.getAttribute("title") ||
+    btn.textContent.replace(/\s+/g, " ").trim() ||
+    "Workspace"
+  );
+}
+
+export function syncCollapsedWorkspaceRail() {
+  const nav = document.querySelector("#left-sidebar .sidebar-nav");
+  const railGroup = $("rail-workspace-group");
+  if (!nav || !railGroup) return;
+
+  const sourceBtns = Array.from(nav.querySelectorAll(".nav-link-btn, button")).filter(
+    (el, idx, arr) => arr.indexOf(el) === idx
+  );
+
+  const items = sourceBtns.map((srcBtn) => {
+    const label = extractNavButtonLabel(srcBtn);
+    const svg = srcBtn.querySelector("svg");
+    const svgMarkup = svg ? svg.outerHTML : "";
+    const hubTab = srcBtn.dataset.hubTab || "";
+    return { srcBtn, label, svg, svgMarkup, hubTab };
+  });
+
+  const signature = items.map((i) => `${i.hubTab}|${i.label}|${i.svgMarkup}`).join(";;");
+  if (signature === lastRailSignature) return;
+  lastRailSignature = signature;
+
+  const activeHubTab = document.querySelector("#right-sidebar:not(.collapsed) .hub-tab.active")?.dataset.tab || "";
+  railGroup.innerHTML = "";
+
+  items.forEach(({ srcBtn, label, svg, hubTab }) => {
+    const railBtn = document.createElement("button");
+    railBtn.type = "button";
+    railBtn.className = "rail-icon-btn rail-workspace-btn";
+    if (hubTab && hubTab === activeHubTab) {
+      railBtn.classList.add("active");
+    }
+    railBtn.title = label;
+    railBtn.setAttribute("data-tooltip", label);
+    railBtn.setAttribute("aria-label", label);
+    if (hubTab) railBtn.dataset.railHubTab = hubTab;
+
+    if (svg) {
+      const iconClone = svg.cloneNode(true);
+      iconClone.setAttribute("width", "17");
+      iconClone.setAttribute("height", "17");
+      iconClone.setAttribute("aria-hidden", "true");
+      railBtn.appendChild(iconClone);
+    } else {
+      railBtn.textContent = label.slice(0, 2).toUpperCase();
+    }
+
+    railBtn.addEventListener("click", () => {
+      srcBtn.click();
+    });
+
+    railGroup.appendChild(railBtn);
+  });
+}
+
+export function initCollapsedSidebarRail() {
+  syncCollapsedWorkspaceRail();
+  const nav = document.querySelector("#left-sidebar .sidebar-nav");
+  if (!nav || railObserver || typeof MutationObserver === "undefined") return;
+
+  let rafId = 0;
+  railObserver = new MutationObserver(() => {
+    if (rafId) cancelAnimationFrame(rafId);
+    rafId = requestAnimationFrame(() => {
+      rafId = 0;
+      syncCollapsedWorkspaceRail();
+    });
+  });
+  railObserver.observe(nav, {
+    childList: true,
+    subtree: true,
+    attributes: true,
+    attributeFilter: ["data-hub-tab", "title", "aria-label"]
+  });
 }
 
 window.openCommandHubTab = openCommandHubTab;

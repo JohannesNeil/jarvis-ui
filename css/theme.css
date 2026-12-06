@@ -1842,10 +1842,15 @@ code[class*="language-"] {
 .brand-mark,
 .brand-mark-sm,
 .brand-emblem,
-#header-emblem-btn .brand-mark-sm,
-#sidebar-emblem-btn .brand-mark-sm {
-  background: linear-gradient(135deg, #FBBF24, #D97706) !important;
-  color: #FFFFFF !important;
+#sidebar-emblem-btn .brand-mark-sm,
+#rail-toggle-btn .brand-mark-sm,
+#mobile-drawer-btn,
+.ai-avatar {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  border-radius: 0 !important;
+  padding: 0 !important;
 }
 
 .speech-rate-slider {

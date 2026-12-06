@@ -17,6 +17,9 @@ import {
   applyTheme,
   openLeftSidebar,
   closeLeftSidebar,
+  restoreSidebarCollapsedState,
+  initCollapsedSidebarRail,
+  syncBackdrop,
   openRightSidebar,
   closeRightSidebar,
   openCommandHubTab,
@@ -92,9 +95,7 @@ function signOutWithReason(reason = "") {
 function enterWorkspace() {
   $("login-screen").classList.add("hidden");
   $("app-screen").classList.remove("hidden");
-  if (window.innerWidth > 1024) {
-    $("left-sidebar").classList.remove("collapsed");
-  }
+  restoreSidebarCollapsedState();
   renderAllViews();
   runSystemDiagnostics({ probe: false, openModal: false });
 }
@@ -233,7 +234,6 @@ document.addEventListener("DOMContentLoaded", async () => {
   });
 
   /* System Diagnostics Modal */
-  $("header-emblem-btn")?.addEventListener("click", openDiagnosticsModal);
   $("sidebar-emblem-btn")?.addEventListener("click", openDiagnosticsModal);
   $("diagnostics-close-btn")?.addEventListener("click", closeDiagnosticsModal);
   $("diagnostics-x-btn")?.addEventListener("click", closeDiagnosticsModal);
@@ -287,19 +287,48 @@ document.addEventListener("DOMContentLoaded", async () => {
     copyToClipboard($("select-sheet-body").textContent, $("select-copy-all-btn"), "Copy all");
   });
 
-  /* Sidebars & Left Nav */
-  $("toggle-left-btn").addEventListener("click", () => {
+  /* Sidebars, Collapsed Rail & Left Nav */
+  initCollapsedSidebarRail();
+  $("mobile-drawer-btn")?.addEventListener("click", () => openLeftSidebar({ persist: false }));
+  $("collapse-left-btn")?.addEventListener("click", () => closeLeftSidebar());
+  $("rail-toggle-btn")?.addEventListener("click", () => {
     if ($("left-sidebar").classList.contains("collapsed")) openLeftSidebar();
     else closeLeftSidebar();
   });
-  $("collapse-left-btn").addEventListener("click", closeLeftSidebar);
+  $("rail-new-chat-btn")?.addEventListener("click", () => createNewConversation());
+  $("rail-search-btn")?.addEventListener("click", () => {
+    openLeftSidebar();
+    requestAnimationFrame(() => {
+      const searchInput = $("conv-search") || $("chat-search");
+      if (searchInput) {
+        searchInput.focus();
+        searchInput.select?.();
+      }
+    });
+  });
+  $("rail-theme-btn")?.addEventListener("click", () => {
+    applyTheme(state.theme === "dark" ? "light" : "dark");
+  });
+  $("rail-settings-btn")?.addEventListener("click", openServerModal);
+
+  let wasMobileViewport = window.innerWidth <= 768;
+  window.addEventListener("resize", () => {
+    const isMobileViewport = window.innerWidth <= 768;
+    if (isMobileViewport !== wasMobileViewport) {
+      wasMobileViewport = isMobileViewport;
+      restoreSidebarCollapsedState();
+    } else {
+      syncBackdrop();
+    }
+  });
+
   $("toggle-right-btn")?.addEventListener("click", () => {
     if ($("right-sidebar").classList.contains("collapsed")) openRightSidebar();
     else closeRightSidebar();
   });
   $("close-right-btn").addEventListener("click", closeRightSidebar);
   $("drawer-backdrop").addEventListener("click", () => {
-    closeLeftSidebar();
+    closeLeftSidebar({ persist: false });
     closeRightSidebar();
   });
 
@@ -310,7 +339,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   /* Chats & Search */
   $("new-chat-btn").addEventListener("click", () => {
     createNewConversation();
-    if (window.innerWidth <= 1024) closeLeftSidebar();
+    if (window.innerWidth <= 768) closeLeftSidebar({ persist: false });
   });
   $("conv-search").addEventListener("input", renderConversationList);
 

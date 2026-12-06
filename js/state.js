@@ -84,6 +84,7 @@ export const STORAGE_KEYS = {
   sessionExpiresAt: "jarvis_session_exp_v1",
   vaultKeyB64: "jarvis_vault_key_v1",
   theme: "jarvis_theme",
+  sidebarCollapsed: "jarvis_sidebar_collapsed_v1",
   assistantName: "jarvis_assistant_name_v1",
   operatorCallsign: "jarvis_operator_callsign_v1",
   accentTheme: "jarvis_accent_theme_v1",
