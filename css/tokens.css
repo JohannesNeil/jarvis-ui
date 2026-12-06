@@ -6,6 +6,7 @@
   --bg-surface: #1E1F20;
   --bg-surface-hover: #282A2C;
   --bg-input: #1E1F20;
+  --border-subtle: rgba(255, 255, 255, 0.08);
   --border-hairline: #333537;
   --border-strong: #44474A;
   --text-primary: #E3E3E3;
@@ -50,6 +51,7 @@
   --bg-surface: #F0F4F9;
   --bg-surface-hover: #E4E9F0;
   --bg-input: #F0F4F9;
+  --border-subtle: rgba(15, 23, 42, 0.08);
   --border-hairline: #DFE3E7;
   --border-strong: #C4C9D0;
   --text-primary: #1F1F1F;

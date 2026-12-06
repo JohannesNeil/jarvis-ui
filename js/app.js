@@ -295,7 +295,6 @@ document.addEventListener("DOMContentLoaded", async () => {
   });
 
   $("open-server-btn").addEventListener("click", openServerModal);
-  $("open-server-from-login").addEventListener("click", openServerModal);
   $("server-close-btn").addEventListener("click", closeServerModal);
   $("server-x-btn")?.addEventListener("click", closeServerModal);
   $("server-modal")?.addEventListener("click", (e) => {

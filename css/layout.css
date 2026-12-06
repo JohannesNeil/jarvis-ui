@@ -95,30 +95,11 @@
 .login-btn:hover { background: var(--accent-hover); }
 .login-btn:disabled { opacity: 0.55; cursor: not-allowed; }
 
-.login-meta-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
 .login-error {
   color: var(--danger);
   font-size: 0.8rem;
   min-height: 16px;
 }
-
-.text-link-btn {
-  background: transparent;
-  border: none;
-  color: var(--text-secondary);
-  font-family: inherit;
-  font-size: 0.78rem;
-  cursor: pointer;
-  text-decoration: underline;
-}
-
-.text-link-btn:hover { color: var(--text-primary); }
 
 /* ================= 3-PANE WORKSPACE SHELL ================= */
 #app-screen {

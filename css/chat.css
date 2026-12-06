@@ -67,17 +67,8 @@
 
 .prompt-chip:hover {
   background: var(--bg-surface-hover);
-  border-color: var(--blue-border);
+  border-color: var(--border-strong);
 }
-
-.chip-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--blue-primary);
-}
-
-.chip-dot.amber { background: var(--amber-primary); }
 
 /* Message Bubbles */
 .msg-row.user {

@@ -208,34 +208,30 @@
 
 
 /* -----------------------------------------------------------------------------
-   2. REFINED DUAL-THEME BRIEFING CARDS
-   Clean elevated surfaces with subtle 1px hairlines
+   2. MINIMAL DUAL-THEME BRIEFING SECTIONS
+   Flat, unboxed sections separated by subtle spacing and a faint hairline divider
    ----------------------------------------------------------------------------- */
 .welcome-briefing-slot {
   width: 100%;
   max-width: 680px;
-  margin: 16px auto 0;
+  margin: 24px auto 0;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 20px;
 }
 
 .glassmorphic-card {
   position: relative;
-  border-radius: 14px;
-  background: var(--card-glass-bg);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  border: 1px solid var(--border-hairline);
-  box-shadow: var(--shadow-card);
-  padding: 16px 18px;
-  overflow: hidden;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  padding: 0;
 }
 
-.glassmorphic-card:hover {
-  border-color: var(--border-strong);
-  box-shadow: var(--shadow-float);
+.welcome-briefing-slot .glassmorphic-card + .glassmorphic-card {
+  padding-top: 20px;
+  border-top: 1px solid var(--border-subtle);
 }
 
 .briefing-card-head {
@@ -253,28 +249,11 @@
 }
 
 .briefing-icon-badge {
-  width: 30px;
-  height: 30px;
-  border-radius: 8px;
-  background: var(--blue-soft);
-  border: 1px solid var(--blue-border);
-  color: var(--blue-primary);
-  display: flex;
+  color: var(--text-secondary);
+  display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-}
-
-.briefing-icon-badge.amber {
-  background: var(--amber-soft);
-  border-color: var(--amber-border);
-  color: var(--amber-primary);
-}
-
-.briefing-icon-badge.purple {
-  background: rgba(167, 139, 250, 0.12);
-  border-color: rgba(167, 139, 250, 0.28);
-  color: #a855f7;
 }
 
 .briefing-title {
@@ -294,11 +273,12 @@
 .briefing-meta-pill {
   font-family: var(--font-mono, monospace);
   font-size: 0.7rem;
-  padding: 3px 8px;
-  border-radius: 6px;
-  background: var(--bg-surface-hover);
-  border: 1px solid var(--border-hairline);
-  color: var(--text-secondary);
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: transparent;
+  border: 1px solid var(--border-subtle);
+  color: var(--text-muted);
+  white-space: nowrap;
 }
 
 /* Empty State */
@@ -307,19 +287,14 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 18px 12px;
+  padding: 14px 12px;
   text-align: center;
   gap: 5px;
 }
 
 .briefing-empty-icon {
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
-  background: var(--blue-soft);
-  border: 1px solid var(--blue-border);
-  color: var(--blue-primary);
-  display: flex;
+  color: var(--text-muted);
+  display: inline-flex;
   align-items: center;
   justify-content: center;
   margin-bottom: 2px;
@@ -350,13 +325,14 @@
   justify-content: space-between;
   padding: 7px 11px;
   border-radius: 8px;
-  background: var(--bg-app);
-  border: 1px solid var(--border-hairline);
-  transition: background 0.14s ease;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  transition: background 0.14s ease, border-color 0.14s ease;
 }
 
 .briefing-schedule-row:hover {
   background: var(--bg-surface-hover);
+  border-color: var(--border-hairline);
 }
 
 .briefing-item-main {
@@ -387,15 +363,15 @@
   text-overflow: ellipsis;
 }
 
-/* Soft Pastel / Muted Status Pills */
+/* Muted Status Pills */
 .briefing-category-badge {
   font-size: 0.68rem;
   font-weight: 500;
   padding: 2px 7px;
   border-radius: 999px;
-  background: var(--blue-soft);
-  color: var(--blue-primary);
-  border: 1px solid var(--blue-border);
+  background: var(--bg-surface-hover);
+  color: var(--text-secondary);
+  border: 1px solid var(--border-hairline);
   flex-shrink: 0;
 }
 
@@ -418,27 +394,45 @@
   gap: 8px;
 }
 
+.briefing-warmup-subject {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
 .briefing-warmup-problem {
-  font-size: 0.85rem;
-  line-height: 1.5;
+  font-size: 0.86rem;
+  line-height: 1.55;
   color: var(--text-primary);
-  padding: 9px 12px;
-  border-radius: 8px;
-  background: var(--bg-app);
-  border: 1px solid var(--border-hairline);
-  border-left: 3px solid var(--blue-primary);
+}
+
+.briefing-warmup-hint {
+  font-size: 0.76rem;
+  color: var(--text-secondary);
+  font-style: italic;
+}
+
+.briefing-card-actions {
+  margin-top: 12px;
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 
 .briefing-action-btn {
   background: var(--bg-surface);
   border: 1px solid var(--border-hairline);
   color: var(--text-primary);
+  font-family: inherit;
   font-size: 0.76rem;
   font-weight: 500;
-  padding: 5px 11px;
-  border-radius: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
   cursor: pointer;
-  transition: all 0.14s ease;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
 }
 
 .briefing-action-btn:hover {
@@ -446,9 +440,23 @@
   border-color: var(--border-strong);
 }
 
+.briefing-action-btn.subtle {
+  background: transparent;
+  border-color: var(--border-subtle);
+  color: var(--text-secondary);
+}
+
+.briefing-action-btn.subtle:hover {
+  background: var(--bg-surface-hover);
+  border-color: var(--border-hairline);
+  color: var(--text-primary);
+}
+
 .chat-inline-briefing {
   width: 100%;
-  margin: 10px 0;
+  margin: 12px 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--border-subtle);
 }
 
 
@@ -1785,7 +1793,6 @@ code[class*="language-"] {
   cursor: pointer;
 }
 
-.prompt-chip:hover,
 .new-chat-btn:hover {
   border-color: var(--accent);
 }

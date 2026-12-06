@@ -1150,6 +1150,10 @@ function formatSpeechRateLabel(val) {
 }
 
 export function openServerModal() {
+  const loginScreen = $("login-screen");
+  if (!hasValidSession() || (loginScreen && !loginScreen.classList.contains("hidden"))) {
+    return;
+  }
   const input = $("server-url-input");
   const tunnelUrlInput = $("tunnel-url-input");
   const tunnelModelInput = $("tunnel-model-input");
@@ -1423,22 +1427,22 @@ function getDynamicWarmupList() {
 /**
  * Creates a translucent glassmorphic card element with backdrop blur and sleek borders.
  */
-export function createGlassBriefingCard({ title, subtitle, iconHtml, badgeText, badgeClass = "", contentHtml = "", actionsHtml = "" }) {
+export function createGlassBriefingCard({ title, subtitle, iconHtml, badgeText, contentHtml = "", actionsHtml = "" }) {
   const card = document.createElement("div");
   card.className = "glassmorphic-card chat-inline-briefing";
 
   card.innerHTML = `
     <div class="briefing-card-head">
       <div class="briefing-title-group">
-        <div class="briefing-icon-badge ${badgeClass}">
+        <span class="briefing-icon-badge" aria-hidden="true">
           ${iconHtml || `
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
               <rect x="3" y="4" width="18" height="18" rx="2"></rect>
               <line x1="16" y1="2" x2="16" y2="6"></line>
               <line x1="8" y1="2" x2="8" y2="6"></line>
               <line x1="3" y1="10" x2="21" y2="10"></line>
             </svg>`}
-        </div>
+        </span>
         <div>
           <h3 class="briefing-title">${escapeHtml(title || "Mission Briefing")}</h3>
           ${subtitle ? `<p class="briefing-subtitle">${escapeHtml(subtitle)}</p>` : ""}
@@ -1449,7 +1453,7 @@ export function createGlassBriefingCard({ title, subtitle, iconHtml, badgeText, 
     <div class="briefing-card-body">
       ${contentHtml}
     </div>
-    ${actionsHtml ? `<div class="briefing-card-actions" style="margin-top: 12px; display: flex; justify-content: flex-end; gap: 8px;">${actionsHtml}</div>` : ""}
+    ${actionsHtml ? `<div class="briefing-card-actions">${actionsHtml}</div>` : ""}
   `;
 
   return card;
@@ -1474,11 +1478,11 @@ export function createScheduleBriefingCard(customItems = null) {
   if (count === 0) {
     contentHtml = `
       <div class="briefing-empty-state">
-        <div class="briefing-empty-icon">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <span class="briefing-empty-icon" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
             <polyline points="20 6 9 17 4 12"></polyline>
           </svg>
-        </div>
+        </span>
         <div class="briefing-empty-title">Schedule clear, sir.</div>
         <div class="briefing-empty-sub">No pending classes, exams, or assignment deadlines today.</div>
       </div>
@@ -1532,18 +1536,18 @@ export function createWarmupBriefingCard(customWarmup = null) {
 
   const contentHtml = `
     <div class="briefing-warmup-container">
-      <div style="font-size: 0.78rem; font-weight: 600; color: #fbbf24; text-transform: uppercase; letter-spacing: 0.06em;">
+      <div class="briefing-warmup-subject">
         ${escapeHtml(warmup.subject)}
       </div>
       <div class="briefing-warmup-problem">
         ${escapeHtml(warmup.question)}
       </div>
-      ${warmup.hint ? `<div style="font-size: 0.76rem; color: var(--text-secondary); font-style: italic;">Hint: ${escapeHtml(warmup.hint)}</div>` : ""}
+      ${warmup.hint ? `<div class="briefing-warmup-hint">Hint: ${escapeHtml(warmup.hint)}</div>` : ""}
     </div>
   `;
 
   const actionsHtml = `
-    <button class="briefing-action-btn" type="button" id="rotate-warmup-btn" style="background: rgba(255, 255, 255, 0.05); color: var(--text-secondary); border-color: rgba(255, 255, 255, 0.1);">
+    <button class="briefing-action-btn subtle" type="button" id="rotate-warmup-btn">
       Rotate Warmup &#x21bb;
     </button>
     <button class="briefing-action-btn" type="button" data-warmup-prompt="${escapeHtml(warmup.prompt)}">
@@ -1555,11 +1559,10 @@ export function createWarmupBriefingCard(customWarmup = null) {
     title: "Morning Engineering Warmup",
     subtitle: "Calculus, BSIT systems & technical challenge",
     iconHtml: `
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
         <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
       </svg>
     `,
-    badgeClass: warmup.badgeClass || "amber",
     badgeText: warmup.badge || "Warmup Core",
     contentHtml,
     actionsHtml,
