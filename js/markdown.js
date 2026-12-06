@@ -1,3 +1,44 @@
+const PRISM_LANG_ALIASES = {
+  "c#": "csharp",
+  cs: "csharp",
+  csharp: "csharp",
+  java: "java",
+  py: "python",
+  python: "python",
+  sql: "sql",
+  c: "c",
+  cpp: "cpp",
+  "c++": "cpp",
+  cc: "cpp",
+  cxx: "cpp",
+  h: "c",
+  hpp: "cpp",
+  v: "verilog",
+  sv: "verilog",
+  verilog: "verilog",
+  systemverilog: "verilog",
+  html: "markup",
+  xml: "markup",
+  svg: "markup",
+  markup: "markup",
+  css: "css",
+  js: "javascript",
+  javascript: "javascript",
+  ts: "typescript",
+  typescript: "typescript",
+  json: "json",
+  bash: "bash",
+  sh: "bash",
+  yaml: "yaml",
+  yml: "yaml"
+};
+
+export function normalizeCodeLang(rawLang) {
+  const clean = String(rawLang || "").trim().toLowerCase().replace(/^language-/, "");
+  if (!clean) return "";
+  return PRISM_LANG_ALIASES[clean] || clean;
+}
+
 export function escapeHtml(str) {
   return String(str)
     .replace(/&/g, "&amp;")
@@ -117,12 +158,13 @@ export function renderMarkdown(raw) {
       flushParagraph();
       flushList();
       const block = codeBlocks[Number(cbMatch[1])];
-      const cleanLang = (block.lang || "").trim().toLowerCase();
+      const cleanLang = normalizeCodeLang(block.lang);
+      const langClass = cleanLang ? `language-${escapeHtml(cleanLang)}` : "";
       htmlParts.push(
         `<div class="code-wrapper" data-code-idx="${cbMatch[1]}">` +
           `<div class="code-header"><span>${escapeHtml(block.lang || "code")}</span>` +
           `<button class="copy-code-btn" type="button">Copy</button></div>` +
-          `<pre class="${cleanLang ? `language-${escapeHtml(cleanLang)}` : ""}"><code class="${cleanLang ? `language-${escapeHtml(cleanLang)}` : ""}">${escapeHtml(block.code)}</code></pre>` +
+          `<pre class="${langClass}"><code class="${langClass}">${escapeHtml(block.code)}</code></pre>` +
         `</div>`
       );
       continue;
@@ -193,11 +235,13 @@ export function renderMarkdown(raw) {
   let output = htmlParts.join("");
   output = output.replace(/\u0000CODEBLOCK_(\d+)\u0000/g, (_, idx) => {
     const block = codeBlocks[Number(idx)];
+    const cleanLang = normalizeCodeLang(block.lang);
+    const langClass = cleanLang ? `language-${escapeHtml(cleanLang)}` : "";
     return (
       `<div class="code-wrapper" data-code-idx="${idx}">` +
         `<div class="code-header"><span>${escapeHtml(block.lang)}</span>` +
         `<button class="copy-code-btn" type="button">Copy</button></div>` +
-        `<pre><code>${escapeHtml(block.code)}</code></pre>` +
+        `<pre class="${langClass}"><code class="${langClass}">${escapeHtml(block.code)}</code></pre>` +
       `</div>`
     );
   });
@@ -206,6 +250,23 @@ export function renderMarkdown(raw) {
   });
 
   return { html: output, codeBlocks };
+}
+
+export function highlightCodeBlocks(containerEl) {
+  if (!containerEl || !window.Prism || typeof window.Prism.highlightElement !== "function") return;
+  containerEl.querySelectorAll(".code-wrapper pre code, pre code[class*='language-']").forEach((codeEl) => {
+    if (codeEl.dataset.prismHighlighted === "true") return;
+    const preEl = codeEl.closest("pre");
+    const hasLang =
+      /language-[a-z0-9_-]+/i.test(codeEl.className) ||
+      /language-[a-z0-9_-]+/i.test(preEl?.className || "");
+    if (!hasLang) return;
+    try {
+      window.Prism.highlightElement(codeEl);
+      codeEl.dataset.prismHighlighted = "true";
+      if (preEl) preEl.dataset.prismEnhanced = "true";
+    } catch {}
+  });
 }
 
 export function typesetMath(containerEl) {

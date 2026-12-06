@@ -8,7 +8,7 @@ import {
   persistOfflineQueue,
   sanitizeLocalOllamaUrl
 } from "./state.js";
-import { escapeHtml, renderMarkdown, typesetMath } from "./markdown.js";
+import { escapeHtml, renderMarkdown, typesetMath, highlightCodeBlocks } from "./markdown.js";
 import {
   $,
   copyToClipboard,
@@ -516,6 +516,7 @@ function buildAiMessageElement(msg) {
   content.innerHTML = html;
   decorateInlineSourcePills(content, sources);
   typesetMath(content);
+  highlightCodeBlocks(content);
 
   content.querySelectorAll(".code-wrapper").forEach((wrap) => {
     const idx = Number(wrap.dataset.codeIdx);
@@ -1603,6 +1604,7 @@ async function queryWorkerChat(payload, handlers = {}) {
     let buffer = "";
     let currentEvent = "message";
     let finalResponse = null;
+    let streamedText = "";
 
     const dispatchSsePayload = (eventType, dataStr) => {
       if (dataStr === "[DONE]") return true;
@@ -1627,15 +1629,35 @@ async function queryWorkerChat(payload, handlers = {}) {
         if (typeof onCitations === "function") onCitations(parsed.citations);
         return false;
       }
-      if (eventType === "delta" || parsed.delta || parsed.token) {
-        const chunk = parsed.delta || parsed.token || "";
-        if (chunk && typeof onToken === "function") onToken(chunk);
+      if (eventType === "sources" && Array.isArray(parsed.sources)) {
+        if (typeof onCitations === "function") onCitations(parsed.sources);
         return false;
       }
-      if ((eventType === "done" || parsed.done) && parsed.response) {
-        finalResponse = parsed.response;
+      if (eventType === "delta" || parsed.type === "delta" || parsed.delta || parsed.token) {
+        const chunk = parsed.delta || parsed.token || parsed.text || "";
+        if (chunk) {
+          streamedText += chunk;
+          if (typeof onToken === "function") onToken(chunk);
+        }
+        return false;
+      }
+      if (eventType === "done" || parsed.type === "done" || parsed.done) {
+        finalResponse = parsed.response || {
+          reply: parsed.reply || "",
+          sources: Array.isArray(parsed.sources) ? parsed.sources : [],
+          citations: Array.isArray(parsed.citations)
+            ? parsed.citations
+            : Array.isArray(parsed.sources)
+            ? parsed.sources
+            : [],
+          meta: {
+            provider: parsed.provider || "",
+            thinkingSteps: Array.isArray(parsed.thinkingSteps) ? parsed.thinkingSteps : [],
+            ...(parsed.fallbackError ? { fallbackError: parsed.fallbackError } : {})
+          }
+        };
         const doneFallbackError =
-          parsed.response?.meta?.fallbackError || parsed.fallbackError || "";
+          finalResponse?.meta?.fallbackError || parsed.fallbackError || "";
         if (doneFallbackError) {
           finalResponse.meta = {
             ...(finalResponse.meta || {}),
@@ -1689,6 +1711,20 @@ async function queryWorkerChat(payload, handlers = {}) {
     if (finalResponse) {
       return finalResponse;
     }
+    if (streamedText) {
+      return {
+        reply: streamedText,
+        sources: [],
+        citations: [],
+        meta: { provider: headerProvider || "" }
+      };
+    }
+    return {
+      reply: "",
+      sources: [],
+      citations: [],
+      meta: { provider: headerProvider || "" }
+    };
   }
 
   // Non-streaming fallback (or if server returned JSON)
@@ -2042,9 +2078,15 @@ export async function sendMessage(overrideText = null) {
         };
       }
     }
-    if (Array.isArray(data.citations) && data.citations.length) {
-      pendingMsg.sources = data.citations;
-      pendingMsg.citations = data.citations;
+    const resolvedSources =
+      Array.isArray(data.sources) && data.sources.length
+        ? data.sources
+        : Array.isArray(data.citations) && data.citations.length
+        ? data.citations
+        : null;
+    if (resolvedSources) {
+      pendingMsg.sources = resolvedSources;
+      pendingMsg.citations = resolvedSources;
     }
     if (data.generatedImage) pendingMsg.generatedImage = data.generatedImage;
     if (data.generatedSvg) pendingMsg.generatedSvg = data.generatedSvg;

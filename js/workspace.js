@@ -1,6 +1,6 @@
 import { ASSISTANT_NAME, state, uid, recordDeletedSyncId } from "./state.js";
 import { escapeHtml } from "./markdown.js";
-import { $, copyToClipboard, updateWelcomeBriefing } from "./ui.js";
+import { $, copyToClipboard, updateWelcomeBriefing, confirmWorkspaceAction } from "./ui.js";
 import { scheduleCloudSync } from "./sync.js";
 import { vaultDelete, vaultList, vaultUpsert, vaultSearch, renderVaultCitations } from "./vault-api.js";
 import { parseNaturalDateTime, formatDateLabel, toIsoDate } from "./date-parser.js";
@@ -70,7 +70,12 @@ export function renderSchedule() {
       scheduleCloudSync();
       renderSchedule();
     });
-    card.querySelector(".mini-del").addEventListener("click", () => {
+    card.querySelector(".mini-del").addEventListener("click", async () => {
+      const ok = await confirmWorkspaceAction({
+        title: "Delete Schedule Item",
+        summary: `Delete schedule item "${item.title || "Untitled"}"?`
+      });
+      if (!ok) return;
       recordDeletedSyncId(item.id);
       state.schedule = state.schedule.filter((x) => x.id !== item.id);
       scheduleCloudSync();
@@ -165,8 +170,13 @@ function createTodoCard(rawItem) {
     renderTodos();
     renderCalendar();
   });
-  card.querySelector(".mini-del").addEventListener("click", (e) => {
+  card.querySelector(".mini-del").addEventListener("click", async (e) => {
     e.stopPropagation();
+    const ok = await confirmWorkspaceAction({
+      title: "Delete Task",
+      summary: `Delete task "${item.text || "Untitled"}"?`
+    });
+    if (!ok) return;
     recordDeletedSyncId(item.id);
     state.todos = state.todos.filter((x) => x.id !== item.id);
     scheduleCloudSync();
@@ -446,7 +456,9 @@ function initBatch7Workspace() {
         if (parsed.hasMatch) {
           lastCapturedMeta = {
             dueDate: parsed.dueDate || "",
-            dueTime: parsed.dueTime || ""
+            dueTime: parsed.dueTime || "",
+            text: parsed.cleanedText,
+            capturedAt: Date.now()
           };
           todoInput.value = parsed.cleanedText;
         }
@@ -454,25 +466,44 @@ function initBatch7Workspace() {
       true
     );
 
-    // Bubble phase: enrich newly created todo item with parsed dueDate/dueTime
+    // Bubble phase: enrich newly created todo item with parsed dueDate/dueTime.
+    // The form submit handler in app.js is async (confirmation modal), so we
+    // match the item by its captured text + creation timestamp instead of
+    // assuming it is already state.todos[0].
     todoForm.addEventListener("submit", () => {
       const meta = lastCapturedMeta;
       lastCapturedMeta = null;
       datePreviewDismissed = false;
       if (previewWrap) previewWrap.classList.add("hidden");
       if (!meta) return;
+
+      const targetText = String(meta.text || "").trim().toLowerCase();
+      const applyMeta = () => {
+        const target = state.todos.find(
+          (t) =>
+            String(t?.text || "").trim().toLowerCase() === targetText &&
+            Number(t?.updatedAt || 0) >= meta.capturedAt
+        );
+        if (!target) return false;
+        target.dueDate = meta.dueDate;
+        target.dueTime = meta.dueTime;
+        target.notes = target.notes || "";
+        target.tags = Array.isArray(target.tags) ? target.tags : [];
+        target.subtasks = Array.isArray(target.subtasks) ? target.subtasks : [];
+        scheduleCloudSync();
+        renderTodos();
+        renderCalendar();
+        return true;
+      };
+
       queueMicrotask(() => {
-        if (state.todos.length > 0) {
-          const newest = state.todos[0];
-          newest.dueDate = meta.dueDate;
-          newest.dueTime = meta.dueTime;
-          newest.notes = newest.notes || "";
-          newest.tags = Array.isArray(newest.tags) ? newest.tags : [];
-          newest.subtasks = Array.isArray(newest.subtasks) ? newest.subtasks : [];
-          scheduleCloudSync();
-          renderTodos();
-          renderCalendar();
-        }
+        if (applyMeta()) return;
+        // Retry briefly in case the async overwrite confirmation is still open.
+        let attempts = 0;
+        const timer = setInterval(() => {
+          attempts += 1;
+          if (applyMeta() || attempts >= 12) clearInterval(timer);
+        }, 250);
       });
     });
   }
@@ -542,8 +573,14 @@ function initBatch7Workspace() {
     renderCalendar();
   });
 
-  $("task-detail-delete-btn")?.addEventListener("click", () => {
+  $("task-detail-delete-btn")?.addEventListener("click", async () => {
     if (!activeDetailTaskId) return;
+    const target = state.todos.find((t) => t.id === activeDetailTaskId);
+    const ok = await confirmWorkspaceAction({
+      title: "Delete Task",
+      summary: `Delete task "${target?.text || "this task"}"?`
+    });
+    if (!ok) return;
     recordDeletedSyncId(activeDetailTaskId);
     state.todos = state.todos.filter((t) => t.id !== activeDetailTaskId);
     closeTaskDetailModal();
@@ -580,7 +617,12 @@ export function renderNotes() {
     card.querySelector(".copy-note-btn").addEventListener("click", (e) => {
       copyToClipboard(`${note.title}\n\n${noteText}`, e.target, "Copy");
     });
-    card.querySelector(".mini-del").addEventListener("click", () => {
+    card.querySelector(".mini-del").addEventListener("click", async () => {
+      const ok = await confirmWorkspaceAction({
+        title: "Delete Note",
+        summary: `Delete note "${note.title || "Untitled"}"?`
+      });
+      if (!ok) return;
       recordDeletedSyncId(note.id);
       state.notes = state.notes.filter((x) => x.id !== note.id);
       scheduleCloudSync();
@@ -608,6 +650,11 @@ export function renderVault() {
       `</div>` +
       `<div class="kv-row"><span>${doc.content ? doc.content.length.toLocaleString() : (doc.size || 0).toLocaleString()} chars${chunkInfo}</span><button class="mini-del" type="button">&times;</button></div>`;
     card.querySelector(".mini-del").addEventListener("click", async () => {
+      const ok = await confirmWorkspaceAction({
+        title: "Delete Study Vault Document",
+        summary: `Remove "${doc.name || "document"}" from Study Vault?`
+      });
+      if (!ok) return;
       recordDeletedSyncId(doc.id);
       state.vault = state.vault.filter((x) => x.id !== doc.id);
       scheduleCloudSync();

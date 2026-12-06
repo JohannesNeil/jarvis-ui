@@ -4,7 +4,7 @@
  */
 import { state, uid, recordDeletedSyncId } from "./state.js";
 import { escapeHtml } from "./markdown.js";
-import { $ } from "./ui.js";
+import { $, confirmWorkspaceAction } from "./ui.js";
 import { scheduleCloudSync } from "./sync.js";
 
 let editingSkillId = null;
@@ -399,7 +399,12 @@ export function renderSkills() {
       populateSkillFormForEdit(skill);
     });
 
-    card.querySelector(".skill-del-btn").addEventListener("click", () => {
+    card.querySelector(".skill-del-btn").addEventListener("click", async () => {
+      const ok = await confirmWorkspaceAction({
+        title: "Delete Skill",
+        summary: `Delete skill "${skill.name}"?`
+      });
+      if (!ok) return;
       recordDeletedSyncId(skill.id);
       state.skills = state.skills.filter((x) => x.id !== skill.id);
       if (editingSkillId === skill.id) resetSkillForm();
@@ -414,7 +419,7 @@ export function renderSkills() {
 export function initSkillsManager() {
   const form = $("skill-form");
   if (form) {
-    form.addEventListener("submit", (e) => {
+    form.addEventListener("submit", async (e) => {
       e.preventDefault();
       const name = ($("skill-name-input")?.value || "").trim();
       const description = ($("skill-desc-input")?.value || "").trim();
@@ -422,6 +427,19 @@ export function initSkillsManager() {
       const webhookUrl = ($("skill-webhook-input")?.value || "").trim();
       const webhookMethod = $("skill-method-select")?.value || "POST";
       if (!name || (!instructions && !webhookUrl)) return;
+
+      const existing = state.skills.find(
+        (s) =>
+          s.id === editingSkillId ||
+          String(s.name || "").trim().toLowerCase() === name.toLowerCase()
+      );
+      if (existing) {
+        const ok = await confirmWorkspaceAction({
+          title: "Overwrite Skill",
+          summary: `Overwrite existing skill "${existing.name}"?`
+        });
+        if (!ok) return;
+      }
 
       upsertSkillRecord({
         id: editingSkillId || uid(),

@@ -22,6 +22,10 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js" defer></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" defer></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/prism.min.js" defer></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-clike.min.js" defer></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-markup.min.js" defer></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-css.min.js" defer></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-javascript.min.js" defer></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-c.min.js" defer></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-cpp.min.js" defer></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-csharp.min.js" defer></script>
@@ -770,6 +774,10 @@
           <div id="welcome-view">
             <!-- Particle-Torus HUD Core Centerpiece -->
             <div id="hud-core" class="hud-core idle" data-state="idle" title="J.A.R.V.I.S. Core Matrix (Click to toggle pulse states)">
+              <div class="hud-rings" aria-hidden="true">
+                <span class="hud-ring hud-ring-outer"></span>
+                <span class="hud-ring hud-ring-inner"></span>
+              </div>
               <canvas id="hud-canvas" class="hud-canvas"></canvas>
               <div class="hud-state-badge">
                 <span class="hud-state-indicator"></span>

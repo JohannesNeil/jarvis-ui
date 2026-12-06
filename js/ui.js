@@ -342,10 +342,19 @@ export function closeSelectTextModal() {
   if (body) body.textContent = "";
 }
 
+let pendingConfirmResolver = null;
+
 export function openConfirmToolModal(summary, pendingTool) {
+  if (pendingConfirmResolver) {
+    const prev = pendingConfirmResolver;
+    pendingConfirmResolver = null;
+    prev(false);
+  }
   state.pendingToolAction = pendingTool;
-  const sumEl = $("confirm-tool-summary");
   const modal = $("confirm-tool-modal");
+  const titleEl = modal?.querySelector(".dialog-card-head h2");
+  const sumEl = $("confirm-tool-summary");
+  if (titleEl) titleEl.textContent = "Confirm Workspace Action";
   if (sumEl) sumEl.textContent = summary || "Confirm this workspace action?";
   if (modal) modal.classList.remove("hidden");
 }
@@ -354,6 +363,35 @@ export function closeConfirmToolModal() {
   state.pendingToolAction = null;
   const modal = $("confirm-tool-modal");
   if (modal) modal.classList.add("hidden");
+}
+
+export function confirmWorkspaceAction({
+  title = "Confirm Workspace Action",
+  summary = "Confirm this workspace action?"
+} = {}) {
+  return new Promise((resolve) => {
+    if (pendingConfirmResolver) {
+      pendingConfirmResolver(false);
+    }
+    state.pendingToolAction = null;
+    pendingConfirmResolver = resolve;
+
+    const modal = $("confirm-tool-modal");
+    const titleEl = modal?.querySelector(".dialog-card-head h2");
+    const sumEl = $("confirm-tool-summary");
+    if (titleEl) titleEl.textContent = title;
+    if (sumEl) sumEl.textContent = summary;
+    if (modal) modal.classList.remove("hidden");
+  });
+}
+
+export function resolvePendingWorkspaceConfirmation(approved) {
+  if (!pendingConfirmResolver) return false;
+  const resolve = pendingConfirmResolver;
+  pendingConfirmResolver = null;
+  closeConfirmToolModal();
+  resolve(Boolean(approved));
+  return true;
 }
 
 function normalizeThinkingStep(step) {
@@ -2215,7 +2253,7 @@ export function initDiagramInspection() {
     });
 
     const observer = new MutationObserver(() => {
-      const messages = messagesContainer.querySelectorAll(".assistant-message, .chat-message");
+      const messages = messagesContainer.querySelectorAll(".msg-row.ai, .assistant-message, .chat-message");
       messages.forEach((msg) => parseAndRenderInlineBriefings(msg));
     });
     observer.observe(messagesContainer, { childList: true, subtree: true });

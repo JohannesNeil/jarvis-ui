@@ -288,6 +288,18 @@
   padding: 12px;
   overflow-x: auto;
   margin: 0;
+  background: #0d0f12;
+  border-radius: 0;
+}
+
+.code-wrapper pre[class*="language-"] {
+  background: #0d0f12;
+  margin: 0;
+  padding: 12px;
+  border-radius: 0;
+  font-size: 0.84em;
+  line-height: 1.5;
+  text-shadow: none;
 }
 
 .code-wrapper pre code {
@@ -295,8 +307,10 @@
   border: none;
   padding: 0;
   color: #e5e7eb;
+  font-family: "JetBrains Mono", Consolas, monospace;
   font-size: 0.84em;
   line-height: 1.5;
+  text-shadow: none;
 }
 
 .media-card {
@@ -306,6 +320,22 @@
   border-radius: 12px;
   padding: 8px;
   max-width: 500px;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.media-card.media-inspectable {
+  cursor: zoom-in;
+}
+
+.media-card.media-inspectable:hover {
+  border-color: var(--accent, var(--blue-primary));
+  box-shadow: var(--shadow-card);
+}
+
+.media-card img,
+.media-card svg,
+.user-attachment-tag img {
+  cursor: zoom-in;
 }
 
 .media-card img, .media-card svg {
