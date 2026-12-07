@@ -142,6 +142,85 @@ export async function copyToClipboard(text, btnEl, defaultLabel = "Copy") {
   }
 }
 
+const CLOSE_ANIMATION_FALLBACK_MS = 240;
+const pendingCloseTimers = new WeakMap();
+const pendingCloseHandlers = new WeakMap();
+
+function prefersReducedMotion() {
+  return Boolean(
+    typeof window !== "undefined" &&
+      window.matchMedia &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
+}
+
+function cancelPendingClose(el) {
+  const timer = pendingCloseTimers.get(el);
+  if (timer) {
+    clearTimeout(timer);
+    pendingCloseTimers.delete(el);
+  }
+  const handler = pendingCloseHandlers.get(el);
+  if (handler) {
+    el.removeEventListener("transitionend", handler);
+    pendingCloseHandlers.delete(el);
+  }
+}
+
+export function animateOpen(el) {
+  if (!el) return;
+  cancelPendingClose(el);
+  el.classList.remove("is-closing");
+  el.classList.add("is-opening");
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => {
+      el.classList.remove("is-opening");
+    });
+  });
+}
+
+export function animateClose(el, { onClosed } = {}) {
+  if (!el) return;
+  cancelPendingClose(el);
+  if (prefersReducedMotion()) {
+    el.classList.remove("is-opening", "is-closing");
+    if (typeof onClosed === "function") onClosed();
+    return;
+  }
+  el.classList.add("is-closing");
+  let finished = false;
+  const finish = () => {
+    if (finished) return;
+    finished = true;
+    cancelPendingClose(el);
+    el.classList.remove("is-opening", "is-closing");
+    if (typeof onClosed === "function") onClosed();
+  };
+  const onTransitionEnd = (event) => {
+    if (event.target === el) finish();
+  };
+  el.addEventListener("transitionend", onTransitionEnd);
+  pendingCloseHandlers.set(el, onTransitionEnd);
+  pendingCloseTimers.set(el, setTimeout(finish, CLOSE_ANIMATION_FALLBACK_MS));
+}
+
+export function revealOverlay(el) {
+  if (!el) return;
+  const wasHidden = el.classList.contains("hidden");
+  const wasClosing = el.classList.contains("is-closing");
+  cancelPendingClose(el);
+  if (!wasHidden && !wasClosing) return;
+  el.classList.remove("hidden", "is-closing");
+  animateOpen(el);
+}
+
+export function dismissOverlay(el) {
+  if (!el || el.classList.contains("hidden")) return;
+  animateClose(el, {
+    onClosed: () => el.classList.add("hidden")
+  });
+}
+
 export function applyTheme(theme) {
   state.theme = theme === "light" ? "light" : "dark";
   document.documentElement.setAttribute("data-theme", state.theme);
@@ -175,7 +254,7 @@ export function syncBackdrop() {
 
 export function openLeftSidebar({ persist = true } = {}) {
   if (window.innerWidth <= 768 && $("right-sidebar")) {
-    $("right-sidebar").classList.add("collapsed");
+    closeRightSidebar();
   }
   const left = $("left-sidebar");
   if (left) {
@@ -214,16 +293,36 @@ export function openRightSidebar() {
   if (window.innerWidth <= 768 && $("left-sidebar")) {
     closeLeftSidebar({ persist: false });
   }
-  if ($("right-sidebar")) $("right-sidebar").classList.remove("collapsed");
+  const sidebar = $("right-sidebar");
+  if (!sidebar) {
+    syncBackdrop();
+    return;
+  }
+  const wasCollapsed = sidebar.classList.contains("collapsed");
+  sidebar.classList.remove("collapsed");
   syncBackdrop();
+  if (wasCollapsed) animateOpen(sidebar);
 }
 
 export function closeRightSidebar() {
-  if ($("right-sidebar")) $("right-sidebar").classList.add("collapsed");
+  const sidebar = $("right-sidebar");
   document.querySelectorAll(".rail-workspace-btn").forEach((btn) => {
     btn.classList.remove("active");
   });
-  syncBackdrop();
+  if (!sidebar) {
+    syncBackdrop();
+    return;
+  }
+  if (sidebar.classList.contains("collapsed")) {
+    syncBackdrop();
+    return;
+  }
+  animateClose(sidebar, {
+    onClosed: () => {
+      sidebar.classList.add("collapsed");
+      syncBackdrop();
+    }
+  });
 }
 
 export function openCommandHubTab(tabName) {
@@ -235,7 +334,14 @@ export function openCommandHubTab(tabName) {
   });
   ["schedule", "todo", "notes", "vault", "skills"].forEach((name) => {
     const panel = $("panel-" + name);
-    if (panel) panel.classList.toggle("hidden", name !== tabName);
+    if (!panel) return;
+    if (name === tabName) {
+      revealOverlay(panel);
+    } else if (!panel.classList.contains("hidden")) {
+      animateClose(panel, {
+        onClosed: () => panel.classList.add("hidden")
+      });
+    }
   });
   if (tabName === "vault") loadVaultNotes();
   openRightSidebar();
@@ -502,14 +608,12 @@ export function openSelectTextModal(rawText) {
   const body = $("select-sheet-body");
   const modal = $("select-modal");
   if (body) body.textContent = rawText;
-  if (modal) modal.classList.remove("hidden");
+  revealOverlay(modal);
 }
 
 export function closeSelectTextModal() {
   const modal = $("select-modal");
-  const body = $("select-sheet-body");
-  if (modal) modal.classList.add("hidden");
-  if (body) body.textContent = "";
+  dismissOverlay(modal);
 }
 
 let pendingConfirmResolver = null;
@@ -520,7 +624,7 @@ function showConfirmModal(title, summary) {
   const sumEl = $("confirm-tool-summary");
   if (titleEl) titleEl.textContent = title || "Confirm Workspace Action";
   if (sumEl) sumEl.textContent = summary || "Confirm this workspace action?";
-  if (modal) modal.classList.remove("hidden");
+  revealOverlay(modal);
 }
 
 export function openConfirmToolModal(summary, pendingTool) {
@@ -536,7 +640,7 @@ export function openConfirmToolModal(summary, pendingTool) {
 export function closeConfirmToolModal() {
   state.pendingToolAction = null;
   const modal = $("confirm-tool-modal");
-  if (modal) modal.classList.add("hidden");
+  dismissOverlay(modal);
 }
 
 export function confirmWorkspaceAction({
@@ -702,7 +806,7 @@ export function openThinkingSteps(msg = {}) {
       .join("");
   }
 
-  modal.classList.remove("hidden");
+  revealOverlay(modal);
   document.body.classList.add("thinking-steps-open");
   const body = modal.querySelector(".thinking-steps-body");
   if (body) body.scrollTop = 0;
@@ -711,10 +815,14 @@ export function openThinkingSteps(msg = {}) {
 export function closeThinkingSteps() {
   const modal = $("thinking-steps-modal");
   if (!modal) return;
-  modal.classList.add("hidden");
   document.body.classList.remove("thinking-steps-open");
-  const sheet = modal.querySelector(".thinking-steps-sheet");
-  if (sheet) sheet.style.transform = "";
+  animateClose(modal, {
+    onClosed: () => {
+      modal.classList.add("hidden");
+      const sheet = modal.querySelector(".thinking-steps-sheet");
+      if (sheet) sheet.style.transform = "";
+    }
+  });
 }
 
 export function getSourceSiteName(citation = {}) {
@@ -826,15 +934,15 @@ export function openSourceDetails(citation = {}, srcNum = 0) {
     }
   }
 
-  modal.classList.remove("hidden");
+  revealOverlay(modal);
   document.body.classList.add("source-details-open");
 }
 
 export function closeSourceDetails() {
   const modal = $("source-details-modal");
   if (!modal) return;
-  modal.classList.add("hidden");
   document.body.classList.remove("source-details-open");
+  dismissOverlay(modal);
 }
 
 export function setTunnelStatus(status, detail = "") {
@@ -1132,7 +1240,7 @@ export async function runSystemDiagnostics({ probe = true, openModal = false } =
 export function openDiagnosticsModal() {
   const modal = $("diagnostics-modal");
   if (!modal) return;
-  modal.classList.remove("hidden");
+  revealOverlay(modal);
   const body = modal.querySelector(".dialog-card-body");
   if (body) body.scrollTop = 0;
   runSystemDiagnostics({ probe: true, openModal: true });
@@ -1140,7 +1248,7 @@ export function openDiagnosticsModal() {
 
 export function closeDiagnosticsModal() {
   const modal = $("diagnostics-modal");
-  if (modal) modal.classList.add("hidden");
+  dismissOverlay(modal);
 }
 
 function formatSpeechRateLabel(val) {
@@ -1197,8 +1305,8 @@ export function openServerModal() {
     btn.classList.toggle("active", btn.dataset.accent === state.accentTheme);
   });
   setTunnelStatus(state.uncensoredUrl ? "offline" : "unset");
+  revealOverlay(modal);
   if (modal) {
-    modal.classList.remove("hidden");
     const body = modal.querySelector(".server-settings-body");
     if (body) body.scrollTop = 0;
   }
@@ -1206,7 +1314,7 @@ export function openServerModal() {
 
 export function closeServerModal() {
   const modal = $("server-modal");
-  if (modal) modal.classList.add("hidden");
+  dismissOverlay(modal);
 }
 
 export function saveServerSettings() {
@@ -2035,7 +2143,7 @@ export function openDiagramModal(mediaElementOrHtml, title = "Media Inspector") 
 
   resetDiagramView();
   setAnnotMode("pan");
-  modal.classList.remove("hidden");
+  revealOverlay(modal);
 
   // Ensure canvas dimensions match media surface
   requestAnimationFrame(() => {
@@ -2048,11 +2156,16 @@ export function openDiagramModal(mediaElementOrHtml, title = "Media Inspector") 
  */
 export function closeDiagramModal() {
   const modal = $("diagram-modal");
-  if (modal) modal.classList.add("hidden");
-  const mediaLayer = $("diagram-media-layer");
-  if (mediaLayer) mediaLayer.innerHTML = "";
-  currentRawData = "";
-  resetDiagramView();
+  if (!modal) return;
+  animateClose(modal, {
+    onClosed: () => {
+      modal.classList.add("hidden");
+      const mediaLayer = $("diagram-media-layer");
+      if (mediaLayer) mediaLayer.innerHTML = "";
+      currentRawData = "";
+      resetDiagramView();
+    }
+  });
 }
 
 /**

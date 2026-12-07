@@ -1,6 +1,13 @@
 import { ASSISTANT_NAME, state, uid, recordDeletedSyncId } from "./state.js";
 import { escapeHtml } from "./markdown.js";
-import { $, copyToClipboard, updateWelcomeBriefing, confirmWorkspaceAction } from "./ui.js";
+import {
+  $,
+  copyToClipboard,
+  updateWelcomeBriefing,
+  confirmWorkspaceAction,
+  revealOverlay,
+  dismissOverlay
+} from "./ui.js";
 import { scheduleCloudSync } from "./sync.js";
 import { studyVaultDelete } from "./vault-api.js";
 import { parseNaturalDateTime, formatDateLabel, toIsoDate } from "./date-parser.js";
@@ -403,12 +410,12 @@ export function openTaskDetailModal(rawTask) {
   $("task-detail-notes").value = task.notes || "";
   $("task-subtask-input").value = "";
   renderDetailSubtasks();
-  modal.classList.remove("hidden");
+  revealOverlay(modal);
 }
 
 export function closeTaskDetailModal() {
   const modal = $("task-detail-modal");
-  if (modal) modal.classList.add("hidden");
+  dismissOverlay(modal);
   activeDetailTaskId = null;
   detailDraftSubtasks = [];
 }

@@ -938,7 +938,6 @@ body .voice-toast {
     border-radius: 20px 20px 0 0;
     border-bottom: none;
     padding-bottom: env(safe-area-inset-bottom);
-    animation: thinking-sheet-in 0.22s ease-out;
   }
 
   .thinking-steps-drag-handle { display: block; }
@@ -946,11 +945,6 @@ body .voice-toast {
   .thinking-steps-head {
     padding-top: 10px;
   }
-}
-
-@keyframes thinking-sheet-in {
-  from { transform: translateY(100%); }
-  to { transform: translateY(0); }
 }
 
 /* ================= SOURCE DETAILS FLOATING WINDOW ================= */
