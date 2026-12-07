@@ -258,6 +258,23 @@
     </div>
   </div>
 
+  <!-- SOURCE PREVIEW DIALOG (TOP-LEVEL ShowDialog LAYER, DIRECT BODY CHILD) -->
+  <div id="source-dialog-overlay" class="source-dialog-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="source-details-title">
+    <div class="source-dialog-frame" role="document">
+      <div class="source-dialog-head">
+        <span class="source-details-num source-details-site"></span>
+        <button class="source-dialog-close source-details-close" type="button" aria-label="Close source details">&times;</button>
+      </div>
+      <div class="source-dialog-body source-details-body">
+        <h3 class="source-details-title" id="source-details-title"></h3>
+        <div class="source-details-publisher hidden"></div>
+        <p class="source-details-snippet"></p>
+        <a class="source-details-url" target="_blank" rel="noopener noreferrer" style="word-break: break-all;"></a>
+        <a class="source-details-open" target="_blank" rel="noopener noreferrer">Open source ↗</a>
+      </div>
+    </div>
+  </div>
+
   <!-- BACKEND SERVER & ROUTING CONFIGURATION MODAL -->
   <div id="server-modal" class="modal-backdrop centered hidden" role="dialog" aria-modal="true" aria-label="Settings and Backend Endpoint">
     <div class="dialog-card server-settings-card">

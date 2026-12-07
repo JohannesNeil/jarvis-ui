@@ -950,35 +950,85 @@ body .voice-toast {
   }
 }
 
-/* ================= SOURCE DETAILS FLOATING WINDOW ================= */
-.source-details-modal {
-  position: fixed;
-  inset: 0;
-  z-index: 230;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 20px;
+/* ================= SOURCE PREVIEW DIALOG (TOP-LEVEL SHOWDIALOG) ================= */
+html.dialog-open,
+body.dialog-open {
+  overflow: hidden;
+  overscroll-behavior: none;
+  touch-action: none;
 }
 
-.source-details-modal.hidden { display: none; }
-
-.source-details-backdrop {
+.source-dialog-overlay {
   position: fixed;
   inset: 0;
   width: 100vw;
-  height: 100vh;
-  max-width: none;
-  max-height: none;
-  border-radius: 0 !important;
-  clip-path: none !important;
-  -webkit-clip-path: none !important;
-  mask-image: none !important;
-  -webkit-mask-image: none !important;
-  box-shadow: none !important;
-  background: rgba(10, 12, 16, 0.72);
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
+  height: 100dvh;
+  margin: 0;
+  border-radius: 0;
+  background: rgba(10, 12, 16, 0.62);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  z-index: 3000;
+  overflow: hidden;
+  overscroll-behavior: none;
+  touch-action: none;
+  transition: opacity 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.source-dialog-overlay.hidden { display: none; }
+
+.source-dialog-overlay.is-opening,
+.source-dialog-overlay.is-closing {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.source-dialog-frame {
+  display: flex;
+  flex-direction: column;
+  width: calc(100vw - 32px);
+  max-width: 560px;
+  max-height: 80dvh;
+  margin: 0;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  border-radius: 14px;
+  box-shadow: var(--shadow-float);
+  overflow: hidden;
+  touch-action: none;
+  transition:
+    opacity 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.source-dialog-overlay.is-opening .source-dialog-frame,
+.source-dialog-overlay.is-closing .source-dialog-frame {
+  opacity: 0;
+  transform: scale(0.97);
+}
+
+.source-dialog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px 0;
+  flex-shrink: 0;
+  touch-action: none;
+}
+
+.source-dialog-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+  padding: 12px 16px 18px;
 }
 
 .source-details-close {
@@ -1013,15 +1063,10 @@ body .voice-toast {
 .source-details-title.hidden,
 .source-details-url.hidden { display: none; }
 
-@media (max-width: 640px) {
-  .source-details-modal {
-    align-items: flex-end;
-    padding: 0;
-  }
-
-  .source-details-window {
-    border-bottom: none;
-    padding-bottom: env(safe-area-inset-bottom);
+@media (prefers-reduced-motion: reduce) {
+  .source-dialog-overlay,
+  .source-dialog-frame {
+    transition: none !important;
   }
 }
 

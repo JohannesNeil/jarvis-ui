@@ -584,28 +584,7 @@
   color: #202124;
 }
 
-/* ================= COMPACT SOURCE DETAILS WINDOW ================= */
-.source-details-window {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  width: min(400px, 100%);
-  max-height: min(78vh, 520px);
-  border-radius: 14px;
-  background: var(--bg-surface);
-  border: 1px solid var(--border-hairline);
-  box-shadow: var(--shadow-float);
-  overflow-y: auto;
-}
-
-.source-details-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 14px 16px 0;
-}
-
+/* ================= SOURCE DETAILS CONTENT ================= */
 .source-details-site {
   display: inline-flex;
   align-items: center;

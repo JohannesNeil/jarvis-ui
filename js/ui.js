@@ -144,6 +144,7 @@ export async function copyToClipboard(text, btnEl, defaultLabel = "Copy") {
 
 const CLOSE_ANIMATION_FALLBACK_MS = 240;
 const pendingCloseTimers = new WeakMap();
+let sourceDialogTouchLock = null;
 const pendingCloseHandlers = new WeakMap();
 
 function prefersReducedMotion() {
@@ -841,39 +842,43 @@ export function getSourceSiteName(citation = {}) {
 }
 
 function ensureSourceDetailsModal() {
-  let modal = $("source-details-modal");
-  if (modal) return modal;
+  let modal = $("source-dialog-overlay");
+  if (!modal) {
+    modal = document.createElement("div");
+    modal.id = "source-dialog-overlay";
+    modal.className = "source-dialog-overlay hidden";
+    modal.setAttribute("role", "dialog");
+    modal.setAttribute("aria-modal", "true");
+    modal.setAttribute("aria-labelledby", "source-details-title");
+    modal.innerHTML =
+      `<div class="source-dialog-frame" role="document">` +
+        `<div class="source-dialog-head">` +
+          `<span class="source-details-num source-details-site"></span>` +
+          `<button class="source-dialog-close source-details-close" type="button" aria-label="Close source details">&times;</button>` +
+        `</div>` +
+        `<div class="source-dialog-body source-details-body">` +
+          `<h3 class="source-details-title" id="source-details-title"></h3>` +
+          `<div class="source-details-publisher hidden"></div>` +
+          `<p class="source-details-snippet"></p>` +
+          `<a class="source-details-url" target="_blank" rel="noopener noreferrer" style="word-break: break-all;"></a>` +
+          `<a class="source-details-open" target="_blank" rel="noopener noreferrer">Open source ↗</a>` +
+        `</div>` +
+      `</div>`;
+    document.body.appendChild(modal);
+  }
 
-  modal = document.createElement("div");
-  modal.id = "source-details-modal";
-  modal.className = "source-details-modal hidden";
-  modal.setAttribute("role", "dialog");
-  modal.setAttribute("aria-modal", "true");
-  modal.setAttribute("aria-labelledby", "source-details-title");
-  modal.innerHTML =
-    `<div class="source-details-backdrop" data-source-close="backdrop"></div>` +
-    `<div class="source-details-window" role="document">` +
-      `<div class="source-details-head">` +
-        `<span class="source-details-num source-details-site"></span>` +
-        `<button class="source-details-close" type="button" aria-label="Close source details">&times;</button>` +
-      `</div>` +
-      `<div class="source-details-body">` +
-        `<h3 class="source-details-title" id="source-details-title"></h3>` +
-        `<div class="source-details-publisher hidden"></div>` +
-        `<p class="source-details-snippet"></p>` +
-        `<a class="source-details-url" target="_blank" rel="noopener noreferrer" style="word-break: break-all;"></a>` +
-        `<a class="source-details-open" target="_blank" rel="noopener noreferrer">Open source ↗</a>` +
-      `</div>` +
-    `</div>`;
-  document.body.appendChild(modal);
-
-  modal.querySelector(".source-details-backdrop").addEventListener("click", closeSourceDetails);
-  modal.querySelector(".source-details-close").addEventListener("click", closeSourceDetails);
-
-  document.addEventListener("keydown", (e) => {
-    if (e.key !== "Escape") return;
-    if (!modal.classList.contains("hidden")) closeSourceDetails();
-  });
+  if (!modal.dataset.bound) {
+    modal.dataset.bound = "1";
+    modal.addEventListener("click", (e) => {
+      if (e.target === modal) closeSourceDetails();
+    });
+    const closeBtn = modal.querySelector(".source-dialog-close");
+    if (closeBtn) closeBtn.addEventListener("click", closeSourceDetails);
+    document.addEventListener("keydown", (e) => {
+      if (e.key !== "Escape") return;
+      if (!modal.classList.contains("hidden")) closeSourceDetails();
+    });
+  }
 
   return modal;
 }
@@ -935,13 +940,27 @@ export function openSourceDetails(citation = {}, srcNum = 0) {
   }
 
   revealOverlay(modal);
-  document.body.classList.add("source-details-open");
+  document.documentElement.classList.add("dialog-open");
+  document.body.classList.add("dialog-open");
+  if (!sourceDialogTouchLock) {
+    sourceDialogTouchLock = (e) => {
+      const body = modal.querySelector(".source-dialog-body");
+      if (body && body.contains(e.target)) return;
+      e.preventDefault();
+    };
+    document.addEventListener("touchmove", sourceDialogTouchLock, { passive: false });
+  }
 }
 
 export function closeSourceDetails() {
-  const modal = $("source-details-modal");
+  const modal = $("source-dialog-overlay");
   if (!modal) return;
-  document.body.classList.remove("source-details-open");
+  document.documentElement.classList.remove("dialog-open");
+  document.body.classList.remove("dialog-open");
+  if (sourceDialogTouchLock) {
+    document.removeEventListener("touchmove", sourceDialogTouchLock, { passive: false });
+    sourceDialogTouchLock = null;
+  }
   dismissOverlay(modal);
 }
 

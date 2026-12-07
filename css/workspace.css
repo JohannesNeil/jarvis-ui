@@ -482,8 +482,7 @@
 /* ================= UNIFIED FLAT MODAL BACKDROP ================= */
 .modal-backdrop,
 .diagram-modal,
-.thinking-steps-backdrop,
-.source-details-backdrop {
+.thinking-steps-backdrop {
   position: fixed;
   inset: 0;
   width: 100vw;
@@ -504,7 +503,6 @@
 /* ================= SHARED MODAL / PANEL MOTION ================= */
 .modal-backdrop,
 .thinking-steps-modal,
-.source-details-modal,
 #right-sidebar,
 .hub-panel {
   transition:
@@ -516,8 +514,7 @@
 .modal-backdrop .dialog-card,
 .modal-backdrop .select-sheet,
 .diagram-modal .diagram-sheet,
-.thinking-steps-modal .thinking-steps-sheet,
-.source-details-modal .source-details-window {
+.thinking-steps-modal .thinking-steps-sheet {
   transition:
     opacity 200ms cubic-bezier(0.16, 1, 0.3, 1),
     transform 200ms cubic-bezier(0.16, 1, 0.3, 1);
@@ -528,8 +525,6 @@
 .modal-backdrop.is-closing,
 .thinking-steps-modal.is-opening,
 .thinking-steps-modal.is-closing,
-.source-details-modal.is-opening,
-.source-details-modal.is-closing,
 #right-sidebar.is-opening,
 #right-sidebar.is-closing,
 .hub-panel.is-opening,
@@ -561,9 +556,7 @@
 .diagram-modal.is-opening .diagram-sheet,
 .diagram-modal.is-closing .diagram-sheet,
 .thinking-steps-modal.is-opening .thinking-steps-sheet,
-.thinking-steps-modal.is-closing .thinking-steps-sheet,
-.source-details-modal.is-opening .source-details-window,
-.source-details-modal.is-closing .source-details-window {
+.thinking-steps-modal.is-closing .thinking-steps-sheet {
   opacity: 0;
   transform: translateY(10px) scale(0.97);
 }
@@ -571,14 +564,12 @@
 @media (prefers-reduced-motion: reduce) {
   .modal-backdrop,
   .thinking-steps-modal,
-  .source-details-modal,
   #right-sidebar,
   .hub-panel,
   .modal-backdrop .dialog-card,
   .modal-backdrop .select-sheet,
   .diagram-modal .diagram-sheet,
-  .thinking-steps-modal .thinking-steps-sheet,
-  .source-details-modal .source-details-window {
+  .thinking-steps-modal .thinking-steps-sheet {
     transition: none !important;
   }
 
@@ -586,8 +577,6 @@
   .modal-backdrop.is-closing,
   .thinking-steps-modal.is-opening,
   .thinking-steps-modal.is-closing,
-  .source-details-modal.is-opening,
-  .source-details-modal.is-closing,
   #right-sidebar.is-opening,
   #right-sidebar.is-closing,
   .hub-panel.is-opening,
@@ -599,9 +588,7 @@
   .diagram-modal.is-opening .diagram-sheet,
   .diagram-modal.is-closing .diagram-sheet,
   .thinking-steps-modal.is-opening .thinking-steps-sheet,
-  .thinking-steps-modal.is-closing .thinking-steps-sheet,
-  .source-details-modal.is-opening .source-details-window,
-  .source-details-modal.is-closing .source-details-window {
+  .thinking-steps-modal.is-closing .thinking-steps-sheet {
     opacity: 1 !important;
     transform: none !important;
   }
