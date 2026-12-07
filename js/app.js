@@ -293,6 +293,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   $("theme-toggle-btn").addEventListener("click", () => {
     applyTheme(state.theme === "dark" ? "light" : "dark");
   });
+  $("sidebar-settings-btn")?.addEventListener("click", openServerModal);
 
   $("server-close-btn").addEventListener("click", closeServerModal);
   $("server-x-btn")?.addEventListener("click", closeServerModal);
