@@ -22,52 +22,87 @@
 }
 
 #welcome-view {
-  margin: auto 0;
-  padding: 24px 4px;
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   width: 100%;
+  padding: 24px 4px;
+}
+
+.welcome-inner {
+  width: 100%;
+  max-width: 680px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
 }
 
 .welcome-heading {
-  font-size: clamp(1.65rem, 5vw, 2.2rem);
-  font-weight: 600;
-  letter-spacing: -0.025em;
+  font-size: clamp(1.6rem, 4.5vw, 2.1rem);
+  font-weight: 500;
+  letter-spacing: -0.02em;
   color: var(--text-primary);
-  margin-bottom: 6px;
+  margin: 0 0 22px;
+  text-align: center;
 }
 
-.welcome-sub {
-  font-size: 0.94rem;
-  color: var(--text-secondary);
-  line-height: 1.45;
-  margin-bottom: 20px;
+.welcome-composer-slot {
+  width: 100%;
 }
 
-.chip-strip {
+.welcome-composer-slot .input-dock {
+  padding: 0;
+  width: 100%;
+}
+
+.welcome-composer-slot .composer-pill {
+  max-width: 100%;
+}
+
+.starter-list {
+  width: 100%;
+  max-width: 420px;
+  margin-top: 18px;
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+  flex-direction: column;
+  gap: 2px;
+  text-align: left;
 }
 
 .prompt-chip {
-  height: 36px;
-  padding: 0 14px;
-  border-radius: 999px;
-  border: 1px solid var(--border-hairline);
-  background: var(--bg-surface);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  height: auto;
+  padding: 11px 12px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
   color: var(--text-primary);
   font-family: inherit;
-  font-size: 0.81rem;
-  font-weight: 500;
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
+  font-size: 0.92rem;
+  font-weight: 400;
+  text-align: left;
   cursor: pointer;
-  transition: background 0.14s ease, border-color 0.14s ease;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.starter-icon {
+  flex-shrink: 0;
+  color: var(--text-muted);
+  transition: color 0.14s ease;
 }
 
 .prompt-chip:hover {
   background: var(--bg-surface-hover);
-  border-color: var(--border-strong);
+}
+
+.prompt-chip:hover .starter-icon {
+  color: var(--text-secondary);
 }
 
 /* Message Bubbles */
@@ -315,6 +350,11 @@
 }
 
 /* ================= COMPACT PILL COMPOSER ================= */
+.composer-home {
+  flex-shrink: 0;
+  width: 100%;
+}
+
 .input-dock {
   padding: 6px 14px calc(12px + env(safe-area-inset-bottom));
   flex-shrink: 0;

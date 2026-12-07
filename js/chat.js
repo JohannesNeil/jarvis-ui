@@ -669,6 +669,15 @@ function buildAiMessageElement(msg) {
   return row;
 }
 
+function syncComposerDock(isEmptyState) {
+  const dock = document.querySelector(".input-dock");
+  const welcomeSlot = $("welcome-composer-slot");
+  const home = $("composer-home");
+  if (!dock || !welcomeSlot || !home) return;
+  const target = isEmptyState ? welcomeSlot : home;
+  if (dock.parentElement !== target) target.appendChild(dock);
+}
+
 export function renderActiveChat() {
   const conv = getActiveConversation();
   const welcome = $("welcome-view");
@@ -678,12 +687,14 @@ export function renderActiveChat() {
     welcome.classList.remove("hidden");
     container.classList.add("hidden");
     container.innerHTML = "";
+    syncComposerDock(true);
     return;
   }
 
   welcome.classList.add("hidden");
   container.classList.remove("hidden");
   container.innerHTML = "";
+  syncComposerDock(false);
 
   conv.messages.forEach((msg) => {
     if (msg.role === "user") {

@@ -294,7 +294,6 @@ document.addEventListener("DOMContentLoaded", async () => {
     applyTheme(state.theme === "dark" ? "light" : "dark");
   });
 
-  $("open-server-btn").addEventListener("click", openServerModal);
   $("server-close-btn").addEventListener("click", closeServerModal);
   $("server-x-btn")?.addEventListener("click", closeServerModal);
   $("server-modal")?.addEventListener("click", (e) => {

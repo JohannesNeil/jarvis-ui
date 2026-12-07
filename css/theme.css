@@ -3,6 +3,44 @@
    ============================================================================= */
 
 /* -----------------------------------------------------------------------------
+   0. FLAT CANVAS — no radial glow, spotlight gradient, or background aura
+   ----------------------------------------------------------------------------- */
+body,
+#app-screen,
+#login-screen,
+.center-pane,
+#chat-scroll,
+.chat-container {
+  background: var(--bg-app) !important;
+  background-image: none !important;
+}
+
+#app-screen::before,
+#app-screen::after,
+.center-pane::before,
+.center-pane::after {
+  content: none !important;
+  display: none !important;
+}
+
+.login-card {
+  border: 1px solid var(--border-hairline);
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.login-card:hover {
+  border-color: var(--border-strong);
+}
+
+.login-input {
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+
+.login-input:hover {
+  border-color: var(--text-muted);
+}
+
+/* -----------------------------------------------------------------------------
    1. 3D HOLLOW POINT-CLOUD SPHERE HUD CORE
    No clip, no border-radius on canvas, guaranteed mobile dimensions
    ----------------------------------------------------------------------------- */

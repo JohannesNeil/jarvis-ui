@@ -695,12 +695,6 @@
               <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
             </svg>
           </button>
-          <button id="open-server-btn" class="subtle-icon-btn" type="button" title="Server URL">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
-              <circle cx="12" cy="12" r="3"></circle>
-              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
-            </svg>
-          </button>
           <button id="logout-btn" class="subtle-icon-btn" type="button" title="Sign out">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
               <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
@@ -769,35 +763,37 @@
         <div class="chat-container">
           <!-- CLEAN EMPTY STATE -->
           <div id="welcome-view">
-            <!-- Particle-Torus HUD Core Centerpiece -->
-            <div id="hud-core" class="hud-core idle" data-state="idle" title="J.A.R.V.I.S. Core Matrix (Click to toggle pulse states)">
-              <div class="hud-rings" aria-hidden="true">
-                <span class="hud-ring hud-ring-outer"></span>
-                <span class="hud-ring hud-ring-inner"></span>
-              </div>
-              <canvas id="hud-canvas" class="hud-canvas"></canvas>
-              <div class="hud-state-badge">
-                <span class="hud-state-indicator"></span>
-                <span id="hud-state-text" class="hud-state-text">CORE ONLINE</span>
+            <div class="welcome-inner">
+              <h1 class="welcome-heading">At your service, sir.</h1>
+
+              <div id="welcome-composer-slot" class="welcome-composer-slot"></div>
+
+              <div class="starter-list" role="list">
+                <button class="prompt-chip" type="button" role="listitem" data-prompt="Solve a step-by-step engineering problem with full LaTeX derivations and unit verification.">
+                  <svg class="starter-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="5" r="2"></circle>
+                    <path d="M12 7l-6 13"></path>
+                    <path d="M12 7l6 13"></path>
+                    <path d="M7.5 15h9"></path>
+                  </svg>
+                  <span>Engineering derivation</span>
+                </button>
+                <button class="prompt-chip" type="button" role="listitem" data-prompt="Analyze and debug my attached source file, identify root causes, and provide the complete fixed code.">
+                  <svg class="starter-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="16 18 22 12 16 6"></polyline>
+                    <polyline points="8 6 2 12 8 18"></polyline>
+                  </svg>
+                  <span>Debug codebase</span>
+                </button>
+                <button class="prompt-chip" type="button" role="listitem" data-prompt="Quiz me on key concepts from my Study Vault.">
+                  <svg class="starter-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M2 4h6a4 4 0 0 1 4 4v12a3 3 0 0 0-3-3H2z"></path>
+                    <path d="M22 4h-6a4 4 0 0 0-4 4v12a3 3 0 0 1 3-3h7z"></path>
+                  </svg>
+                  <span>Quiz from Vault</span>
+                </button>
               </div>
             </div>
-
-            <h1 class="welcome-heading">At your service, sir.</h1>
-            <p class="welcome-sub">Ready for calculus derivations, Civil/Mechanical/Electrical analysis, and full-file debugging.</p>
-            <div class="chip-strip">
-              <button class="prompt-chip" type="button" data-prompt="Solve a step-by-step engineering problem with full LaTeX derivations and unit verification.">
-                Engineering derivation
-              </button>
-              <button class="prompt-chip" type="button" data-prompt="Analyze and debug my attached source file, identify root causes, and provide the complete fixed code.">
-                Debug codebase
-              </button>
-              <button class="prompt-chip" type="button" data-prompt="Quiz me on key concepts from my Study Vault.">
-                Quiz from Vault
-              </button>
-            </div>
-
-            <!-- Flat Minimal Briefing Slot -->
-            <div id="welcome-briefing-slot" class="welcome-briefing-slot"></div>
           </div>
 
           <!-- ACTIVE MESSAGES STREAM -->
@@ -820,6 +816,7 @@
       </div>
 
       <!-- COMPACT GEMINI-STYLE PILL COMPOSER -->
+      <div id="composer-home" class="composer-home">
       <div class="input-dock">
         <div class="composer-pill">
           <div id="attachment-preview" class="hidden">
@@ -882,6 +879,7 @@
             </button>
           </div>
         </div>
+      </div>
       </div>
     </main>
 
