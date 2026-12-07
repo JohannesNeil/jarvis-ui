@@ -491,8 +491,11 @@
   max-width: none;
   max-height: none;
   border-radius: 0 !important;
+  clip-path: none !important;
+  -webkit-clip-path: none !important;
   mask-image: none !important;
   -webkit-mask-image: none !important;
+  box-shadow: none !important;
   background: rgba(10, 12, 16, 0.72);
   backdrop-filter: blur(4px);
   -webkit-backdrop-filter: blur(4px);
